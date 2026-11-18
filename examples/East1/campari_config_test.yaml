@@ -16,6 +16,7 @@ photometry:
     fetch_SED: false
     use_roman: true
     weighting: true
+    pre_transient_weight: 1.0  # x weight of pre-transient images in the fit (1.0 = no change)
     make_initial_guess: true
     method: lsqr
     pixel: false
@@ -29,6 +30,8 @@ photometry:
     psf:
       galaxy_class: gaussian
       transient_class: gaussian
+      gaussian_sigma: -1.0 # Gaussian PSF sigma in pixels for both classes; -1 = snappl's default
+      image_psf_suffix: _psf.npy # photutilsImagePSF: PSF stamp file = image path with _cal.asdf replaced by this
 
     grid_options:
       type: regular

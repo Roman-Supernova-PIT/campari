@@ -6,6 +6,7 @@ photometry:
     source_phot_ops: true
     use_roman: true
     weighting: true
+    pre_transient_weight: 1.0  # x weight of pre-transient images in the fit (1.0 = no change)
     make_initial_guess: true
     method: lsqr
     pixel: false

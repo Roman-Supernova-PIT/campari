@@ -63,6 +63,12 @@ def build_lightcurve(diaobj, lc_model, obj_pos_prov=None, dbclient=None, cam_pro
     SNLogger.debug(f"building lightcurve for diaobj {diaobj.name} in band {band} with ID {diaobj.id}")
     mag, magerr, zp = calc_mag_and_err(flux, sigma_flux, band)
 
+
+    # zp = [cutout_image_list[i].get_zeropoint() for i in range(len(cutout_image_list))]
+    # print(f"zp: {zp}")
+    # SNLogger.debug(f"zp: {zp}")
+
+
     meta_dict = cam_prov.params["photometry"]["campari"].copy()
     meta_dict.update({"ID": diaobj.name, "ra": diaobj.ra, "dec": diaobj.dec})
 

@@ -139,6 +139,13 @@ class campari_runner:
             self.gaussian_var = None
         self.cutoff = self.cfg.value("photometry.campari.grid_options.cutoff")
         self.error_floor = self.cfg.value("photometry.campari.grid_options.error_floor")
+        try:  # older configs have no pre_transient_weight: weight every image equally
+            self.pre_transient_weight = self.cfg.value("photometry.campari.pre_transient_weight")
+        except Exception:
+            self.pre_transient_weight = None
+        self.pre_transient_weight = 1.0 if self.pre_transient_weight is None else float(self.pre_transient_weight)
+        if not self.pre_transient_weight > 0:
+            raise ValueError(f"photometry.campari.pre_transient_weight must be > 0, got {self.pre_transient_weight}")
         self.dbclient = SNPITDBClient()
         self.img_coll_prov = None
 
@@ -405,7 +412,8 @@ class campari_runner:
                            spacing=self.spacing, percentiles=self.percentiles, save_model=self.save_model,
                            prebuilt_psf_matrix=prebuilt_psf_matrix,
                            prebuilt_sn_matrix=prebuilt_sn_matrix, nprocs=self.nprocs, gaussian_var=self.gaussian_var,
-                           cutoff=self.cutoff, error_floor=self.error_floor)
+                           cutoff=self.cutoff, error_floor=self.error_floor,
+                           pre_transient_weight=self.pre_transient_weight)
 
         return lightcurve_model
 
