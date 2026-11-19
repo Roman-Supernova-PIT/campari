@@ -83,7 +83,7 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
                    save_model=False, prebuilt_psf_matrix=None,
                    prebuilt_sn_matrix=None, gaussian_var=None,
                    cutoff=None, error_floor=None, subsize=None,
-                   nprocs=None, pre_transient_weight=1.0):
+                   nprocs=None):
     psf_matrix = []
     sn_matrix = []
 
@@ -291,19 +291,6 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
     SNLogger.debug(f"image shape: {images.shape}")
     SNLogger.debug(f"images size: {sys.getsizeof(images) / 1e6:.4f} MB")
 
-    # pre_transient_weight (photometry.campari.pre_transient_weight): multiply the weights of every pixel of the
-    # images taken before the transient window (mjd < mjd_start) by this factor, so the static galaxy model is
-    # pinned more to the host-only images. 1.0 (default) leaves the fit unchanged.
-    pre_scale = None
-    if pre_transient_weight != 1.0:
-        size_sq = len(images) // num_total_images
-        if size_sq * num_total_images != len(images):
-            raise ValueError(f"{len(images)} pixels do not split into {num_total_images} equal cutouts")
-        pre_scale = np.repeat(np.where(mjd < diaobj.mjd_start, float(pre_transient_weight), 1.0), size_sq)
-        wgt_matrix = wgt_matrix * pre_scale
-        SNLogger.info(f"pre_transient_weight {pre_transient_weight}: weights of {num_pre_transient_images} "
-                      f"pre-transient image(s) multiplied by it")
-
     wgt_matrix = np.sqrt(wgt_matrix)
     lsqr = sp.linalg.lsqr(psf_matrix * wgt_matrix.reshape(-1, 1),
                             images * wgt_matrix, atol=1e-12, x0=x0test,
@@ -321,17 +308,6 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
         cov = np.linalg.inv(inv_cov)
     except LinAlgError:
         cov = np.linalg.pinv(inv_cov)
-
-    if pre_scale is not None:
-        # With pre_transient_weight != 1 the fit weights W = s * w are no longer the inverse noise variances w,
-        # so (A^T W A)^-1 is not the covariance of the estimate. The estimate x = M^-1 A^T W y (M = A^T W A) is
-        # linear in the data, so Cov(x) = M^-1 A^T W Sigma W A M^-1 with Sigma = diag(1 / w), i.e.
-        # Cov(x) = M^-1 (A^T diag(s^2 w) A) M^-1 -- the "sandwich" covariance of weighted least squares with
-        # non-noise weights (Huber 1967, Proc. 5th Berkeley Symp. 1, 221; White 1980, Econometrica 48, 817).
-        # For s = 1 everywhere it reduces to M^-1.
-        w_noise = w2 / pre_scale
-        meat = (psf_matrix * (pre_scale ** 2 * w_noise)[:, np.newaxis]).T @ psf_matrix
-        cov = cov @ meat @ cov
 
     if num_detect_images > 0:
         SNLogger.debug(f"flux: {np.array2string(flux, separator=', ')}")

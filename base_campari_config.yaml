@@ -64,11 +64,6 @@ photometry:
     # this typically improves results.
     weighting: true
 
-    # Multiply the fit weights of every image taken before the transient window (mjd < transient start)
-    # by this factor, to pin the static galaxy model to the host-only images. 1.0 = no change.
-    # When != 1 the flux errors use the sandwich covariance for non-noise weights.
-    pre_transient_weight: 1.0
-
     # If true, the algorithm uses an average of the pixel values at each
     # model point to set an initial guess for each model point. Slight
     # improvement in certain cases but not pivotal.

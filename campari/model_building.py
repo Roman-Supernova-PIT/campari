@@ -28,6 +28,43 @@ warnings.simplefilter("ignore", category=AstropyWarning)
 warnings.filterwarnings("ignore", category=ErfaWarning)
 
 
+def _psf_kwargs(psfclass, image=None, stamp_size=None):
+    """Extra keyword arguments for PSF.get_psf_object, taken from the config.
+
+    * "gaussian": photometry.campari.psf.gaussian_sigma (pixels), when > 0, sets both sigmax and sigmay. A
+      missing key or a value <= 0 (e.g. -1) leaves the class defaults in place.
+    * "photutilsImagePSF": an image-sampled PSF stamp read from a .npy file next to the image, at the image's
+      path with "_cal.asdf" replaced by photometry.campari.psf.image_psf_suffix (default "_psf.npy"). The
+      stamp is used as is (no renormalisation), zero-padded by stamp_size on every side so that PSFs shifted
+      across the cutout are not cut off, and get_stamp returns stamp_size x stamp_size stamps.
+
+    Explicit photometry.campari.psf.galaxy_kwargs / transient_kwargs (see _parse_psf_kwargs) override these.
+    """
+    if psfclass == "gaussian":
+        try:
+            sigma = Config.get().value("photometry.campari.psf.gaussian_sigma")
+        except Exception:
+            return {}
+        if sigma is None or float(sigma) <= 0:
+            return {}
+        return {"sigmax": float(sigma), "sigmay": float(sigma)}
+
+    if psfclass == "photutilsImagePSF":
+        path = getattr(image, "full_filepath", None)
+        if path is None:
+            raise ValueError("photutilsImagePSF needs the image's file path to find its PSF stamp file")
+        try:
+            suffix = Config.get().value("photometry.campari.psf.image_psf_suffix")
+        except Exception:
+            suffix = None
+        psf_path = _image_psf_path(str(path), suffix or "_psf.npy")
+        stamp = _load_image_psf(psf_path)
+        pad = int(stamp_size) if stamp_size is not None else stamp.shape[0]
+        return {"data": np.pad(stamp, pad), "x": 0, "y": 0}
+
+    return {}
+
+
 def _image_psf_path(image_path, suffix):
     for ext in ("_cal.asdf", ".asdf"):
         if image_path.endswith(ext):
@@ -49,6 +86,8 @@ def _load_image_psf(psf_path):
         SNLogger.debug(f"Loaded PSF stamp {psf_path}, shape {stamp.shape}, sum {stamp.sum():.4f}")
         _IMAGE_PSF_CACHE[psf_path] = stamp.astype(np.float64)
     return _IMAGE_PSF_CACHE[psf_path]
+
+
 def _parse_psf_kwargs(kwarg_list):
     """Turn a list of "key=value" strings (from photometry.campari.psf.*_kwargs) into a dict.
 
@@ -335,7 +374,8 @@ def construct_static_scene(ra=None, dec=None, sca_wcs=None, x_loc=None, y_loc=No
     sca = image.sca if image is not None else None
 
     psf_object = PSF.get_psf_object(psfclass, observation_id=observation_id, sca=sca,
-                                    stamp_size=stampsize, seed=None, image=image, **galaxy_psf_kwargs)
+                                    stamp_size=stampsize, seed=None, image=image,
+                                    **{**_psf_kwargs(psfclass, image, stampsize), **galaxy_psf_kwargs})
     # See run_one_object documentation to explain this pixel coordinate conversion.
     x_loc = int(np.floor(x_loc + 0.5))
     y_loc = int(np.floor(y_loc + 0.5))
@@ -411,7 +451,8 @@ def construct_transient_scene(
 
     psf_object = PSF.get_psf_object(
         snpsfclass, observation_id=observation_id, sca=sca,
-        image=image, stamp_size=stampsize, sed=sed, **transient_psf_kwargs
+        image=image, stamp_size=stampsize, sed=sed,
+        **{**_psf_kwargs(snpsfclass, image, stampsize), **transient_psf_kwargs}
     )
     psf_image = psf_object.get_stamp(x0=x0, y0=y0, x=x, y=y, flux=flux)
     print_mem("Finished constructing TRANSIENT scene")
