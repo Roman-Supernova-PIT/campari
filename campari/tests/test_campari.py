@@ -508,19 +508,30 @@ def test_make_regular_grid():
     wcs_dict["NAXIS1"] = image_size
     wcs_dict["NAXIS2"] = image_size
 
-    test_ra = np.array([7.673631, 7.673558, 7.673485, 7.673735, 7.673662, 7.673588,
-                        7.673839, 7.673765, 7.673692])
-    test_dec = np.array([-44.263969, -44.263897, -44.263825, -44.263918, -44.263846,
-                         -44.263774, -44.263868, -44.263796, -44.263724])
+    # This section checks regression.
+    test_ra = np.array([7.673646, 7.673573, 7.6735  , 7.67375 , 7.673677, 7.673604,
+                  7.673854, 7.673781, 7.673707])
+    test_dec = np.array([-44.263907, -44.263835, -44.263763, -44.263857, -44.263785,
+                  -44.263713, -44.263806, -44.263734, -44.263662])
     wcs_dict = fits.Header(wcs_dict)
     for wcs in [snappl.wcs.AstropyWCS.from_header(wcs_dict)]:
         img = FITSImageStdHeaders(header=fits.Header(wcs_dict), path="/dev/null", data=np.zeros((25, 25)))
-        ra_grid, dec_grid = make_regular_grid(img,
-                                              spacing=3.0, subsize=9.0)
+        ra_grid, dec_grid = make_regular_grid(img, sn_ra=7.673662, sn_dec=-44.263846, spacing=3.0, subsize=9.0)
         np.testing.assert_allclose(ra_grid, test_ra, atol=1e-9), \
             "RA vals do not match"
         np.testing.assert_allclose(dec_grid, test_dec, atol=1e-9), \
             "Dec vals do not match"
+
+    # This section checks that no matter what combination of spacing and subsize, a grid point is never on the SN.
+
+    img = FITSImageStdHeaders(header=fits.Header(wcs_dict), path="/dev/null", data=np.zeros((25, 25)))
+    for subsize in [9.0, 10.0, 11.0, 12.0]:
+        for spacing in [0.5, 0.75, 1.0]:
+            ra_grid, dec_grid, closest_dist = make_regular_grid(img, sn_ra=7.673662, sn_dec=-44.263846,
+                                                                spacing=spacing, subsize=subsize, test_mode=True)
+            np.testing.assert_allclose(closest_dist, np.sqrt((spacing/2)**2 * 2), atol=1e-6), \
+                "Grid point is too close to SN"
+
 
 
 def test_make_adaptive_grid():

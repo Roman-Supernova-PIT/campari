@@ -52,13 +52,15 @@ def _parse_psf_kwargs(kwarg_list):
     return kwargs
 
 
-def make_regular_grid(image_object, spacing=1.0, subsize=4):
+def make_regular_grid(image_object, sn_ra, sn_dec, spacing=1.0, subsize=4, test_mode=False):
     """Generates a regular grid around a (RA, Dec) center, choosing step size.
 
     Parameters
     ----------
     image_object: snappl.image.Image
         The image to build the grid upon.
+    sn_ra, sn_dec: floats
+        The RA and DEC of the supernova, provided so as to avoid placing a grid point atop the SN.
     spacing: int
         Spacing of grid points in pixels.
     subsize: int
@@ -89,18 +91,37 @@ def make_regular_grid(image_object, spacing=1.0, subsize=4):
 
     SNLogger.debug("Grid type: regularly spaced")
     difference = int((size - subsize) / 2)
-
     x = difference + np.arange(0, subsize, spacing)
     y = difference + np.arange(0, subsize, spacing)
+
+    sn_x, sn_y = wcs.world_to_pixel(sn_ra, sn_dec)
 
     xx, yy = np.meshgrid(x, y)
     xx = xx.flatten()
     yy = yy.flatten()
 
+    # find the closest point to the SN, and shove it so that the SN lands in the gap between adjacent points.
+    sn_dist = np.sqrt((xx - sn_x) ** 2 + (yy - sn_y) ** 2)
+    closest_point_index = np.argmin(sn_dist)
+
+    x_dist = xx[closest_point_index] - sn_x
+    y_dist = yy[closest_point_index] - sn_y
+    shove_x = spacing / 2 - x_dist
+    shove_y = spacing / 2 - y_dist
+
+    xx += shove_x
+    yy += shove_y
+
+    closest_point_index = np.argmin(np.sqrt((xx - sn_x) ** 2 + (yy - sn_y) ** 2))
+
     # Astropy takes (y, x) order:
+    closest_dist = np.sqrt((xx[closest_point_index] - sn_x) ** 2 + (yy[closest_point_index] - sn_y) ** 2)
     ra_grid, dec_grid = wcs.pixel_to_world(yy, xx)
 
-    return ra_grid, dec_grid
+    if not test_mode:
+        return ra_grid, dec_grid
+    else:
+        return ra_grid, dec_grid, closest_dist
 
 
 def make_adaptive_grid(image_object, percentiles=[45, 90], subsize=9, subpixel_grid_width=1.2):
