@@ -11,8 +11,8 @@
 # - {name: sca, datatype: int64}
 # - {name: pix_x, unit: pix, datatype: float64}
 # - {name: pix_y, unit: pix, datatype: float64}
-# - {name: mag_fit, datatype: float64}
-# - {name: mag_fit_err, datatype: float64}
+# - {name: mag, datatype: float64}
+# - {name: mag_err, datatype: float64}
 # - {name: x_cutout, datatype: float64}
 # - {name: y_cutout, datatype: float64}
 # - {name: sky_background, datatype: float64}
@@ -88,5 +88,5 @@
 #       unit: !astropy.units.Unit {unit: mag}
 #       value: !astropy.table.SerializedColumn {name: zpt}
 # schema: astropy-2.0
-mjd flux flux_err zpt NEA sky_rms pointing sca pix_x pix_y mag_fit mag_fit_err x_cutout y_cutout sky_background
+mjd flux flux_err zpt NEA sky_rms pointing sca pix_x pix_y mag mag_err x_cutout y_cutout sky_background
 62455.669 358946.94104248745 140.32030417896212 15.023547191066584 0.0 0.0 35198 2 286.23733052601574 1091.4859035809764 18.77408011179376 0.000424438314106539 5.237330526571221 5.485903585548659 108.0
