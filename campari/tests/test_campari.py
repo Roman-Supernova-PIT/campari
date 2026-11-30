@@ -56,7 +56,6 @@ from snappl.config import Config
 from snappl.lightcurve import Lightcurve
 from snappl.logger import SNLogger
 from snappl.provenance import Provenance
-from snappl_ou2024.image import OpenUniverse2024FITSImage
 
 warnings.simplefilter("ignore", category=AstropyWarning)
 warnings.filterwarnings("ignore", category=ErfaWarning)
