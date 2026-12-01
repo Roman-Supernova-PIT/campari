@@ -31,10 +31,14 @@
 # - {preplot_cutouts: false}
 # - {postplot_cutouts: false}
 # - {save_memory_file_name: None}
-# - psf: {galaxy_class: ou24PSF, transient_class: ou24PSF_slow}
+# - psf:
+#     galaxy_class: ou24PSF
+#     galaxy_kwargs: []
+#     transient_class: ou24PSF_slow
+#     transient_kwargs: []
 # - grid_options:
 #     cutoff: 4
-#     error_floor: 1.0
+#     error_floor: 0.0
 #     gaussian_var: -1
 #     percentiles: [0, 90, 98, 100]
 #     spacing: 0.75
@@ -46,8 +50,8 @@
 # - {dec: -41.0}
 # - {band: Y106}
 # - {diaobject_position_id: null}
-# - {provenance_id: 7d9fabfc-c88b-62e3-14cd-7490f41cfe7d}
-# - {diaobject_id: 72c8624e-f184-4d55-98b7-d7249b0f1f43}
+# - {provenance_id: bd40147a-f0db-8104-0b1d-2bf6db7e93ee}
+# - {diaobject_id: 018b6870-f685-436b-aef1-6b656d8dd3f9}
 # - {iau_name: null}
 # - {ra_err: 0.0}
 # - {dec_err: 0.0}
