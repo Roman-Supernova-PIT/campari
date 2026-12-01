@@ -32,6 +32,7 @@ photometry:
       - 100
       spacing: 0.75
       turn_grid_off: false
+      shove_grid: true # Shove the regular grid so the SN lands between points. NEVER false for real data.
       gaussian_var: -1 # Gaussian weighting off by default
       cutoff: 4
       error_floor: 0.0

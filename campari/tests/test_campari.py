@@ -229,6 +229,36 @@ def compare_lightcurves(lc1_path, lc2_path, overwrite_meta=False, check_truth=Fa
             np.testing.assert_array_equal(str(lc1.meta[col]), str(lc2.meta[col])), msg
 
 
+def lightcurve_truth_metrics(lc_path, object_id, band):
+    """Compare a lightcurve's flux with the OU2024 truth flux of the object, per epoch.
+
+    The truth comes from each image's OU2024 truth index file (the same lookup access_truth.add_truth_to_lc
+    does). The truth "flux" goes through the same calc_mag_and_err conversion as campari's flux, so the two
+    are directly comparable.
+
+    Returns a dict with the per-epoch arrays (mjd, flux, flux_err, truth, pull) and the summary numbers
+    median_flux_over_truth, mean_pull and rms_pull, where pull = (flux - truth) / flux_err.
+    """
+    lc = QTable.read(lc_path, format="ascii.ecsv")
+    tds_base = pathlib.Path(Config.get().value("system.ou24.tds_base"))
+    truth = []
+    for observation_id, sca in zip(lc["observation_id"], lc["sca"]):
+        truthpath = tds_base / f"truth/{band}/{observation_id}/Roman_TDS_index_{band}_{observation_id}_{int(sca)}.txt"
+        cat = pd.read_csv(truthpath, sep=r"\s+", skiprows=1,
+                          names=["object_id", "ra", "dec", "x", "y", "realized_flux", "flux", "mag", "obj_type"])
+        row = cat[cat["object_id"] == int(object_id)]
+        truth.append(row["flux"].values[0] if len(row) else np.nan)
+    truth = np.array(truth)
+    flux = np.asarray(lc["flux"].value)
+    flux_err = np.asarray(lc["flux_err"].value)
+    pull = (flux - truth) / flux_err
+    good = np.isfinite(pull)
+    return {"mjd": np.asarray(lc["mjd"].value), "flux": flux, "flux_err": flux_err, "truth": truth, "pull": pull,
+            "median_flux_over_truth": np.median(flux[good] / truth[good]),
+            "mean_pull": np.mean(pull[good]),
+            "rms_pull": np.sqrt(np.mean(pull[good] ** 2))}
+
+
 def test_find_all_exposures():
     SNLogger.debug(f"URL {Config.get().value('system.db.url')}")
     diaobj = DiaObject.find_objects(name=1, ra=7.731890048839705, dec=-44.4589649005717, collection="manual")[0]
@@ -488,6 +518,86 @@ def test_regression(campari_test_data, overwrite_meta, nprocs, cfg):
         test_regression(campari_test_data, cfg=cfg, overwrite_meta=False, nprocs=nprocs)
 
 
+@pytest.mark.slow
+@pytest.mark.run_last
+def test_regression_regular_grid_photonshoot(campari_test_data, cfg, overwrite_meta):
+    # A more realistic end-to-end regression test than test_regression:
+    #  - all 8 photometry_test_data images of SN 20172782 (3 before the SN, 5 with it), not just 2,
+    #  - photon-shooting ou24 PSFs, which include charge diffusion like the images were simulated with,
+    #  - the SN's own OU2024 truth SED for the transient PSF (fetch_SED),
+    #  - a regular grid with spacing 0.75 pixels, shoved so the SN lands between grid points (shove_grid on).
+    # With this setup the recovered fluxes are within ~5% of the OU2024 truth (median flux/truth ~ 1.05).
+    # Photon shooting is seeded through the PSF kwargs (seed=42), so the result is reproducible.
+    # Takes a few minutes.
+    #
+    # The test also compares the new lightcurve and the reference lightcurve with the OU2024 truth, and logs
+    # both. It does not fail on that comparison; it only warns if the new lightcurve is farther from truth
+    # (larger RMS pull) than the reference, so that regenerating the reference can't silently make campari
+    # less accurate.
+
+    reffile = pathlib.Path(__file__).parent / "testdata/test_lc_regular_grid_photonshoot.ecsv"
+    curfile = pathlib.Path(output_dir) / "20172782_Y106_ou24psf_slow_photonshoot_lc.ecsv"
+    curfile.unlink(missing_ok=True)
+    # Make sure the output file we're going to write doesn't exist so
+    #  we know we're really running this test!
+    assert not curfile.exists()
+
+    a = ["_", "--diaobject-name", "20172782", "-f", "Y106",
+         "-i", f"{campari_test_data}/test_image_list_all_20172782.csv",
+         "--photometry-campari-psf-galaxy_class", "ou24PSF_photonshoot",
+         "--photometry-campari-psf-transient_class", "ou24PSF_slow_photonshoot",
+         "--photometry-campari-psf-galaxy_kwargs", "seed=42",
+         "--photometry-campari-psf-transient_kwargs", "seed=42",
+         "--photometry-campari-fetch_SED",
+         "--photometry-campari-grid_options-type", "regular",
+         "--photometry-campari-grid_options-spacing", "0.75",
+         "--photometry-campari-grid_options-shove_grid",
+         "--photometry-campari-cutout_size", "19",
+         "--photometry-campari-weighting",
+         "--photometry-campari-subtract_background_method", "SKY_MEAN",
+         "--photometry-campari-grid_options-gaussian_var", "1000",
+         "--image-collection", "ou2024", "--diaobject-collection", "ou2024", "--no-save-to-db",
+         "--nprocs", "1",
+         ]
+
+    SNLogger.debug(f"Args for test: {' '.join(a)}")
+
+    orig_argv = sys.argv
+    orig_config = Config.get(clone=cfg)
+    try:
+        sys.argv = a
+        pipeline.main()
+
+        # Truth comparison, before the regression comparison so it's reported even if that fails.
+        new = lightcurve_truth_metrics(curfile, "20172782", "Y106")
+        ref = lightcurve_truth_metrics(reffile, "20172782", "Y106") if reffile.exists() else None
+        lines = ["Truth comparison for test_regression_regular_grid_photonshoot (pull = (flux - truth) / flux_err):",
+                 f"  {'mjd':>11s} {'truth':>10s} {'flux':>10s} {'flux_err':>9s} {'pull':>7s}"]
+        for m, tr, f, e, p in zip(new["mjd"], new["truth"], new["flux"], new["flux_err"], new["pull"]):
+            lines.append(f"  {m:11.4f} {tr:10.2f} {f:10.2f} {e:9.2f} {p:7.3f}")
+        for label, met in [("new", new), ("reference", ref)]:
+            if met is not None:
+                lines.append(f"  {label:9s}: median flux/truth = {met['median_flux_over_truth']:.4f}, "
+                             f"mean pull = {met['mean_pull']:.3f}, RMS pull = {met['rms_pull']:.3f}")
+        SNLogger.info("\n".join(lines))
+        print("\n".join(lines))
+        if ref is not None and new["rms_pull"] > ref["rms_pull"] * (1 + 1e-3):
+            warnings.warn(f"test_regression_regular_grid_photonshoot: the new lightcurve is farther from the OU2024 "
+                          f"truth than the reference (RMS pull {new['rms_pull']:.3f} vs {ref['rms_pull']:.3f}; "
+                          f"median flux/truth {new['median_flux_over_truth']:.4f} vs "
+                          f"{ref['median_flux_over_truth']:.4f}).")
+
+        compare_lightcurves(curfile, reffile, overwrite_meta=overwrite_meta)
+    finally:
+        sys.argv = orig_argv
+        # ugly :( never do in real life
+        cfg._data = orig_config._data
+
+    if overwrite_meta:
+        SNLogger.debug("Overwrote metadata in test_regression_regular_grid_photonshoot so I am rerunning this test.")
+        test_regression_regular_grid_photonshoot(campari_test_data, cfg, overwrite_meta=False)
+
+
 def test_plot_lc():
     output = plot_lc(pathlib.Path(__file__).parent
                      / "testdata/test_lc_plot.ecsv",
@@ -512,10 +622,13 @@ def test_make_regular_grid():
     wcs_dict["NAXIS2"] = image_size
 
     # This section checks regression.
-    test_ra = np.array([7.673646, 7.673573, 7.6735  , 7.67375 , 7.673677, 7.673604,
-                  7.673854, 7.673781, 7.673707])
-    test_dec = np.array([-44.263907, -44.263835, -44.263763, -44.263857, -44.263785,
-                  -44.263713, -44.263806, -44.263734, -44.263662])
+    # Regenerated Dec 2026 after fixing the (y, x) -> (x, y) order in make_regular_grid's pixel_to_world call.
+    test_ra = np.array([7.6736467874, 7.6737505139, 7.6738542403,
+                        7.6735734861, 7.6736772126, 7.6737809389,
+                        7.6735001850, 7.6736039114, 7.6737076377])
+    test_dec = np.array([-44.2639072251, -44.2638567903, -44.2638063553,
+                        -44.2638352097, -44.2637847749, -44.2637343400,
+                        -44.2637631942, -44.2637127595, -44.2636623247])
     wcs_dict = fits.Header(wcs_dict)
     for wcs in [snappl.wcs.AstropyWCS.from_header(wcs_dict)]:
         img = FITSImageStdHeaders(header=fits.Header(wcs_dict), path="/dev/null", data=np.zeros((25, 25)))
@@ -532,9 +645,16 @@ def test_make_regular_grid():
         for spacing in [0.5, 0.75, 1.0]:
             ra_grid, dec_grid, closest_dist = make_regular_grid(img, sn_ra=7.673662, sn_dec=-44.263846,
                                                                 spacing=spacing, subsize=subsize, test_mode=True)
-            np.testing.assert_allclose(closest_dist, np.sqrt((spacing/2)**2 * 2), atol=1e-6), \
+            np.testing.assert_allclose(closest_dist, np.sqrt((spacing / 2)**2 * 2), atol=1e-6), \
                 "Grid point is too close to SN"
-
+            # Also check the returned RA/Dec grid, not just the internal pixel grid: converting the grid back to
+            # pixels must give the same closest distance. This catches x/y mix-ups in the pixel -> world step.
+            img_wcs = img.get_wcs()
+            sn_x, sn_y = img_wcs.world_to_pixel(7.673662, -44.263846)
+            gx, gy = img_wcs.world_to_pixel(np.asarray(ra_grid), np.asarray(dec_grid))
+            world_closest = np.min(np.sqrt((np.asarray(gx) - sn_x) ** 2 + (np.asarray(gy) - sn_y) ** 2))
+            np.testing.assert_allclose(world_closest, np.sqrt((spacing / 2)**2 * 2), atol=1e-4,
+                                       err_msg="Returned RA/Dec grid does not keep the SN between grid points")
 
 
 def test_make_adaptive_grid():

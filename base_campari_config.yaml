@@ -141,6 +141,12 @@ photometry:
       # (What is this?)
       turn_grid_off: false
 
+      # If true (the default), the regular grid is shifted so that the SN lands
+      # between grid points rather than on top of one (which would be degenerate
+      # with the SN flux). Setting this to false is for testing only and should
+      # NEVER be done for real data.
+      shove_grid: true
+
     # Simulations are for simple simulated images created inside campari
     # itself.  They exist for testing functaionality, and for
     # experimenting with how other options work.  All of the following

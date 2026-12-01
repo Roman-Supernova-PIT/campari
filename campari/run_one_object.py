@@ -83,7 +83,7 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
                    save_model=False, prebuilt_psf_matrix=None,
                    prebuilt_sn_matrix=None, gaussian_var=None,
                    cutoff=None, error_floor=None, subsize=None,
-                   nprocs=None):
+                   nprocs=None, shove_grid=True):
     psf_matrix = []
     sn_matrix = []
 
@@ -148,7 +148,7 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
         ra_grid, dec_grid = make_grid(grid_type, cutout_image_list, diaobj.ra, diaobj.dec,
                                       percentiles=percentiles, single_ra=sim_galra,
                                       single_dec=sim_galdec, spacing=spacing,
-                                      subsize=subsize)
+                                      subsize=subsize, shove_grid=shove_grid)
     else:
         ra_grid = np.array([])
         dec_grid = np.array([])
