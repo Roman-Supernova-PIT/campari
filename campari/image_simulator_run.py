@@ -5,7 +5,7 @@ import glob
 from multiprocessing import Pool
 
 from snappl.logger import SNLogger
-import snappl
+import snappl_imagesimulator
 
 
 def write_image_list(output_path, run_dir, run_name, test_data_path):
@@ -67,7 +67,7 @@ def run_sim(
         SNLogger.debug(f"No output_path provided, using default {output_path}")
 
     if im_sim_path is None:
-        snappl_location = snappl.__file__
+        snappl_location = snappl_imagesimulator.__file__
         im_sim_path = os.path.join(os.path.dirname(snappl_location), "image_simulator.py")
     if test_data_path is None:
         test_data_path = "/home/campari/campari/tests/testdata"
