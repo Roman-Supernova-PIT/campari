@@ -11,8 +11,8 @@
 # - {name: sca, datatype: int64}
 # - {name: pix_x, unit: pix, datatype: float64}
 # - {name: pix_y, unit: pix, datatype: float64}
-# - {name: mag_fit, datatype: float64}
-# - {name: mag_fit_err, datatype: float64}
+# - {name: mag, datatype: float64}
+# - {name: mag_err, datatype: float64}
 # - {name: x_cutout, datatype: float64}
 # - {name: y_cutout, datatype: float64}
 # - {name: sky_background, datatype: float64}
@@ -28,12 +28,17 @@
 # - {subtract_background_method: calculate}
 # - {use_real_images: true}
 # - {print_memory_usage: false}
-# - {save_memory_file_name: None}
 # - {preplot_cutouts: false}
-# - psf: {galaxy_class: ou24PSF, transient_class: ou24PSF_slow}
+# - {postplot_cutouts: false}
+# - {save_memory_file_name: None}
+# - psf:
+#     galaxy_class: ou24PSF
+#     galaxy_kwargs: []
+#     transient_class: ou24PSF_slow
+#     transient_kwargs: []
 # - grid_options:
 #     cutoff: 4
-#     error_floor: 1.0
+#     error_floor: 0.0
 #     gaussian_var: -1
 #     percentiles: [0, 90, 98, 100]
 #     spacing: 0.75
@@ -45,8 +50,8 @@
 # - {dec: -41.0}
 # - {band: Y106}
 # - {diaobject_position_id: null}
-# - {provenance_id: d697a5f8-a3d3-fe58-7f95-cc8ff7649f4c}
-# - {diaobject_id: 8ec327df-17b8-49db-9beb-86a5e65f2eee}
+# - {provenance_id: bd40147a-f0db-8104-0b1d-2bf6db7e93ee}
+# - {diaobject_id: 018b6870-f685-436b-aef1-6b656d8dd3f9}
 # - {iau_name: null}
 # - {ra_err: 0.0}
 # - {dec_err: 0.0}
@@ -55,5 +60,5 @@
 # - {pre_transient_images: 1}
 # - {post_transient_images: 0}
 # schema: astropy-2.0
-mjd flux flux_err zpt NEA sky_rms observation_id sca pix_x pix_y mag_fit mag_fit_err x_cutout y_cutout sky_background
+mjd flux flux_err zpt NEA sky_rms observation_id sca pix_x pix_y mag mag_err x_cutout y_cutout sky_background
 62495.605 100.0 10.0 15.023547191066584 0.0 0.0 35198 2 68565.85410581 127021.05784706 27.661655753326713 0.10857362047581294 68565.85410580816 127021.05784706218 0.0

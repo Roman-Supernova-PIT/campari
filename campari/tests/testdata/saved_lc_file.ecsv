@@ -11,8 +11,8 @@
 # - {name: sca, datatype: int64}
 # - {name: pix_x, unit: pix, datatype: float64}
 # - {name: pix_y, unit: pix, datatype: float64}
-# - {name: mag_fit, datatype: float64}
-# - {name: mag_fit_err, datatype: float64}
+# - {name: mag, datatype: float64}
+# - {name: mag_err, datatype: float64}
 # - {name: x_cutout, datatype: float64}
 # - {name: y_cutout, datatype: float64}
 # - {name: sky_background, datatype: float64}
@@ -28,8 +28,9 @@
 # - {subtract_background_method: calculate}
 # - {use_real_images: true}
 # - {print_memory_usage: false}
-# - {save_memory_file_name: None}
 # - {preplot_cutouts: false}
+# - {postplot_cutouts: false}
+# - {save_memory_file_name: None}
 # - psf: {galaxy_class: ou24PSF, transient_class: ou24PSF_slow}
 # - grid_options:
 #     cutoff: 4
@@ -45,8 +46,8 @@
 # - {dec: -41.0}
 # - {band: Y106}
 # - {diaobject_position_id: null}
-# - {provenance_id: d697a5f8-a3d3-fe58-7f95-cc8ff7649f4c}
-# - {diaobject_id: 01462808-cdcf-4956-9f52-af10940f4478}
+# - {provenance_id: 7d9fabfc-c88b-62e3-14cd-7490f41cfe7d}
+# - {diaobject_id: 0ed08d12-f1a9-4e5f-979e-33d2bb9ac53f}
 # - {iau_name: null}
 # - {ra_err: 0.0}
 # - {dec_err: 0.0}
@@ -88,5 +89,5 @@
 #       unit: !astropy.units.Unit {unit: mag}
 #       value: !astropy.table.SerializedColumn {name: zpt}
 # schema: astropy-2.0
-mjd flux flux_err zpt NEA sky_rms observation_id sca pix_x pix_y mag_fit mag_fit_err x_cutout y_cutout sky_background
+mjd flux flux_err zpt NEA sky_rms observation_id sca pix_x pix_y mag mag_err x_cutout y_cutout sky_background
 62495.605 100.0 10.0 15.023547191066584 0.0 0.0 35198 2 68565.85410580816 127021.05784706218 27.661655753326713 0.10857362047581294 68565.85410580816 127021.05784706218 0.0
