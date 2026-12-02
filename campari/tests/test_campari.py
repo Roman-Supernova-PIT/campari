@@ -663,7 +663,7 @@ def test_get_weights():
 
 
 def test_get_weights_allowed_pixel_flags():
-    # Fake 3x3 image with uniform noise; no gaussian weighting or cutoff so only the flags matter.
+    # Fake 3x3 image!
     flags = np.zeros((3, 3), dtype=np.uint32)
     flags[0, 0] = 2**5             # high persistence only
     flags[0, 1] = 2**5 + 2**2      # high persistence plus another flag
@@ -672,11 +672,13 @@ def test_get_weights_allowed_pixel_flags():
                                  noise=np.full((3, 3), 2.0), flags=flags)
 
     def weights(allowed):
+        """ Get the weights for the fake image with certain allowed pix flags."""
         fake_image.noise = np.full((3, 3), 2.0)
         return get_weights([fake_image], 0, 0, gaussian_var=None, cutoff=None,
                            allowed_pixel_flags=allowed)[0].reshape(3, 3)
 
     for allowed in [None, [0]]:
+        # Passing None should be the same as passing [0], the default!
         wgt = weights(allowed)
         assert np.all(wgt[0] == 0)
         assert np.all(wgt[1:] > 0)
