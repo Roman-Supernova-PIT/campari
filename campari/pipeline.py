@@ -286,6 +286,14 @@ def main():
                         "will add the truth fluxes from ou2024 to the lightcurve output. Default False.")
 
     parser.add_argument("--nprocs", type=int, default=10, help="Number of processes to use. Default 10.")
+    parser.add_argument("--allowed-pixel-flags", type=str, default="0", help="Comma separated list of allowed pixel "
+                        "flags. Default 0. Roman flags are a binary system. Pass the location of bit the flags you want"
+                        " to allow. For example "
+                        "https://github.com/spacetelescope/roman_datamodels/blob/main/src/roman_datamodels/dqflags.py"
+                        " says that the flag 2**5 is high persistence. If you want to allow high persistence"
+                        " pixels, pass 5. NOT 32. The first item in the list should always be 0, which is"
+                        " the flag for good pixels. This will fail if you do not pass 0."
+                   )
 
     if cfg is not None:
         cfg.augment_argparse(parser)
