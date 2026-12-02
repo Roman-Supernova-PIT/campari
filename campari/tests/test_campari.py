@@ -258,6 +258,7 @@ def lightcurve_truth_metrics(lc_path, object_id, band):
             "mean_pull": np.mean(pull[good]),
             "rms_pull": np.sqrt(np.mean(pull[good] ** 2))}
 
+
 def test_find_all_exposures():
     SNLogger.debug(f"URL {Config.get().value('system.db.url')}")
     diaobj = DiaObject.find_objects(name=1, ra=7.731890048839705, dec=-44.4589649005717, collection="manual")[0]
