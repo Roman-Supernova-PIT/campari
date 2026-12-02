@@ -11,8 +11,8 @@
 # - {name: sca, datatype: int64}
 # - {name: pix_x, unit: pix, datatype: float64}
 # - {name: pix_y, unit: pix, datatype: float64}
-# - {name: mag_fit, datatype: float64}
-# - {name: mag_fit_err, datatype: float64}
+# - {name: mag, datatype: float64}
+# - {name: mag_err, datatype: float64}
 # - {name: x_cutout, datatype: float64}
 # - {name: y_cutout, datatype: float64}
 # - {name: sky_background, datatype: float64}
@@ -63,5 +63,5 @@
 # - {host_ra: 7.550449}
 # - {host_dec: -44.8073}
 # schema: astropy-2.0
-mjd flux flux_err zpt NEA sky_rms observation_id sca pix_x pix_y mag_fit mag_fit_err x_cutout y_cutout sky_background sim_realized_flux sim_true_flux sim_realized_mag sim_true_mag
+mjd flux flux_err zpt NEA sky_rms observation_id sca pix_x pix_y mag mag_err x_cutout y_cutout sky_background sim_realized_flux sim_true_flux sim_realized_mag sim_true_mag
 62495.605 100.0 10.0 15.023547191066584 0.0 0.0 35198 2 68565.85410581 127021.05784706 27.661655753326713 0.10857362047581294 68565.85410580816 127021.05784706218 0.0 1040.0 1069.10031 25.119072405079763 25.089109614636662
