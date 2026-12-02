@@ -144,7 +144,6 @@ class campari_runner:
         self.dbclient = SNPITDBClient()
         self.img_coll_prov = None
 
-
         if self.img_list is not None and self.img_glob is not None:
             raise ValueError("Cannot provide both img_list and img_glob. These are two different ways to provide a list"
                              " of images to run on, and if both are provided, it is ambiguous which the user intends to"
