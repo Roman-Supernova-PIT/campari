@@ -41,7 +41,9 @@ test = [
     "pytest-cov",
     "requests",
     "tox",
-    "devpi_process"
+    "devpi_process",
+    "roman-snpit-snappl-ou2024",
+    "roman-snpit-snappl-imagesimulator"
 ]
 docs = [
     "sphinx",

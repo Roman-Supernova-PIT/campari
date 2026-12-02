@@ -19,7 +19,7 @@ from astropy.io import fits
 from snappl.dbclient import SNPITDBClient
 from snappl.diaobject import DiaObject
 from snappl.imagecollection import ImageCollection
-from snappl.sed import Flat_SED, OU2024_Truth_SED, Single_CSV_SED
+from snappl_ou2024.sed import Flat_SED, OU2024_Truth_SED, Single_CSV_SED
 from snappl.config import Config
 from snappl.logger import SNLogger
 from snappl.provenance import Provenance
