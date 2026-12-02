@@ -52,13 +52,16 @@ def _parse_psf_kwargs(kwarg_list):
     return kwargs
 
 
-def make_regular_grid(image_object, spacing=1.0, subsize=4):
+def make_regular_grid(image_object, sn_ra, sn_dec, spacing=1.0, subsize=4,
+                      test_mode=False, shove_grid_off_SN=True):
     """Generates a regular grid around a (RA, Dec) center, choosing step size.
 
     Parameters
     ----------
     image_object: snappl.image.Image
         The image to build the grid upon.
+    sn_ra, sn_dec: floats
+        The RA and DEC of the supernova, provided so as to avoid placing a grid point atop the SN.
     spacing: int
         Spacing of grid points in pixels.
     subsize: int
@@ -68,6 +71,13 @@ def make_regular_grid(image_object, spacing=1.0, subsize=4):
         This is useful and different from making a smaller image because
         when the image rotates, model points near the corners of the image
         may be rotated out. By taking a smaller grid, we can avoid this.
+    test_mode: bool
+        If True, return the distance from the closest grid point to the SN as well. This is
+        for testing that the grid is being shoved off the SN correctly.
+    shove_grid_off_SN: bool
+        If True, shove the grid so that the SN is in between grid points. This is to avoid having a grid point
+        directly on top of the SN, which would cause the model to be degenerate with the SN flux. This should
+        never be False in production, but is useful for testing that the grid is being shoved off the SN correctly.
 
     Returns
     ----------
@@ -89,18 +99,43 @@ def make_regular_grid(image_object, spacing=1.0, subsize=4):
 
     SNLogger.debug("Grid type: regularly spaced")
     difference = int((size - subsize) / 2)
-
     x = difference + np.arange(0, subsize, spacing)
     y = difference + np.arange(0, subsize, spacing)
+
+    sn_x, sn_y = wcs.world_to_pixel(sn_ra, sn_dec)
 
     xx, yy = np.meshgrid(x, y)
     xx = xx.flatten()
     yy = yy.flatten()
 
-    # Astropy takes (y, x) order:
-    ra_grid, dec_grid = wcs.pixel_to_world(yy, xx)
+    if shove_grid_off_SN:
+        # find the closest point to the SN, and shove it so that the SN lands in the gap between adjacent points.
+        sn_dist = np.sqrt((xx - sn_x) ** 2 + (yy - sn_y) ** 2)
+        closest_point_index = np.argmin(sn_dist)
 
-    return ra_grid, dec_grid
+        x_dist = xx[closest_point_index] - sn_x
+        y_dist = yy[closest_point_index] - sn_y
+        shove_x = spacing / 2 - x_dist
+        shove_y = spacing / 2 - y_dist
+
+        xx += shove_x
+        yy += shove_y
+
+        closest_point_index = np.argmin(np.sqrt((xx - sn_x) ** 2 + (yy - sn_y) ** 2))
+
+        closest_dist = np.sqrt((xx[closest_point_index] - sn_x) ** 2 + (yy[closest_point_index] - sn_y) ** 2)
+
+    # xx, yy are in the same (x, y) convention that wcs.world_to_pixel returned for the SN above, and
+    # snappl's pixel_to_world also takes (x, y). (This used to pass (yy, xx), which transposed the grid
+    # and undid the shove off the SN.)
+    ra_grid, dec_grid = wcs.pixel_to_world(xx, yy)
+
+    if not test_mode:
+        return ra_grid, dec_grid
+    if test_mode and shove_grid_off_SN:
+        return ra_grid, dec_grid, closest_dist
+    if test_mode and not shove_grid_off_SN:
+        raise ValueError("test_mode is True but shove_grid_off_SN is False. This does not return anything useful.")
 
 
 def make_adaptive_grid(image_object, percentiles=[45, 90], subsize=9, subpixel_grid_width=1.2):
@@ -313,8 +348,10 @@ def construct_static_scene(ra=None, dec=None, sca_wcs=None, x_loc=None, y_loc=No
     observation_id = image.observation_id if image is not None else None
     sca = image.sca if image is not None else None
 
+    # A seed for photon-shooting PSF classes can be given in photometry.campari.psf.galaxy_kwargs (e.g. seed=42).
+    galaxy_seed = galaxy_psf_kwargs.pop("seed", None)
     psf_object = PSF.get_psf_object(psfclass, observation_id=observation_id, sca=sca,
-                                    stamp_size=stampsize, seed=None, image=image, **galaxy_psf_kwargs)
+                                    stamp_size=stampsize, seed=galaxy_seed, image=image, **galaxy_psf_kwargs)
     # See run_one_object documentation to explain this pixel coordinate conversion.
     x_loc = int(np.floor(x_loc + 0.5))
     y_loc = int(np.floor(y_loc + 0.5))
@@ -414,6 +451,7 @@ def make_grid(
     cut_points_close_to_sn=False,
     spacing=0.75,
     subsize=9,
+    shove_grid=True,
 ):
     """This is a function that returns the locations for the model grid points
     used to model the background galaxy. There are several different methods
@@ -440,6 +478,9 @@ def make_grid(
                 used if grid_type is "single". This is used to place a single
                 grid point at the location of the simulated galaxy, for sanity
                 checking that the algorithm is drawing points where expected.
+    shove_grid: bool, only used if grid_type is "regular". If True (the default), the grid is shifted so the
+                SN lands between grid points. Setting this to False is for testing only and should never be
+                done for real data.
 
     Returns:
     ra_grid, dec_grid: numpy arrays of floats of the ra and dec locations for
@@ -455,7 +496,8 @@ def make_grid(
     elif grid_type == "adaptive":
         ra_grid, dec_grid = make_adaptive_grid(images[0], percentiles=percentiles, subsize=subsize)
     elif grid_type == "regular":
-        ra_grid, dec_grid = make_regular_grid(images[0], spacing=spacing, subsize=subsize)
+        ra_grid, dec_grid = make_regular_grid(images[0], ra, dec, spacing=spacing, subsize=subsize,
+                                              shove_grid_off_SN=shove_grid)
 
     if grid_type == "single":
         if single_ra is None or single_dec is None:

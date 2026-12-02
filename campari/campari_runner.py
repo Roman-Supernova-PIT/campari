@@ -121,6 +121,11 @@ class campari_runner:
         self.initial_flux_guess = self.cfg.value("photometry.campari.initial_flux_guess")
         self.spacing = self.cfg.value("photometry.campari.grid_options.spacing")
         self.subsize = self.cfg.value("photometry.campari.grid_options.subsize")
+        self.shove_grid = self.cfg.value("photometry.campari.grid_options.shove_grid")
+        if not self.shove_grid:
+            SNLogger.warning("shove_grid is False: a regular grid point may land on top of the SN and be degenerate"
+                             " with the transient flux. This option exists for testing only and should NEVER be"
+                             " set to False for real data.")
         self.percentiles = self.cfg.value("photometry.campari.grid_options.percentiles")
         self.grid_type = self.cfg.value("photometry.campari.grid_options.type")
         self.save_debug = self.cfg.value("photometry.campari_io.save_debug")
@@ -260,7 +265,9 @@ class campari_runner:
         self.ra = diaobj.ra
         self.dec = diaobj.dec
         image_list = self.get_exposures(diaobj)
-        sedlist = self.get_sedlist(diaobj.id, image_list)
+        # The OU2024 truth SEDs are keyed by the object's name (its OpenUniverse ID, e.g. "20172782"),
+        # not by diaobj.id, which is snappl's UUID.
+        sedlist = self.get_sedlist(diaobj.name, image_list)
 
         SNLogger.debug("Building Campari provenance")
         self.cam_prov = self.build_campari_provenance(image_list=image_list, diaobj=diaobj,
@@ -405,7 +412,7 @@ class campari_runner:
                            spacing=self.spacing, percentiles=self.percentiles, save_model=self.save_model,
                            prebuilt_psf_matrix=prebuilt_psf_matrix,
                            prebuilt_sn_matrix=prebuilt_sn_matrix, nprocs=self.nprocs, gaussian_var=self.gaussian_var,
-                           cutoff=self.cutoff, error_floor=self.error_floor)
+                           cutoff=self.cutoff, error_floor=self.error_floor, shove_grid=self.shove_grid)
 
         return lightcurve_model
 

@@ -511,19 +511,40 @@ def test_make_regular_grid():
     wcs_dict["NAXIS1"] = image_size
     wcs_dict["NAXIS2"] = image_size
 
-    test_ra = np.array([7.673631, 7.673558, 7.673485, 7.673735, 7.673662, 7.673588,
-                        7.673839, 7.673765, 7.673692])
-    test_dec = np.array([-44.263969, -44.263897, -44.263825, -44.263918, -44.263846,
-                         -44.263774, -44.263868, -44.263796, -44.263724])
+    # This section checks regression.
+    # Regenerated Dec 2026 after fixing the (y, x) -> (x, y) order in make_regular_grid's pixel_to_world call.
+    test_ra = np.array([7.6736467874, 7.6737505139, 7.6738542403,
+                        7.6735734861, 7.6736772126, 7.6737809389,
+                        7.6735001850, 7.6736039114, 7.6737076377])
+    test_dec = np.array([-44.2639072251, -44.2638567903, -44.2638063553,
+                        -44.2638352097, -44.2637847749, -44.2637343400,
+                        -44.2637631942, -44.2637127595, -44.2636623247])
     wcs_dict = fits.Header(wcs_dict)
     for wcs in [snappl.wcs.AstropyWCS.from_header(wcs_dict)]:
         img = FITSImageStdHeaders(header=fits.Header(wcs_dict), path="/dev/null", data=np.zeros((25, 25)))
-        ra_grid, dec_grid = make_regular_grid(img,
-                                              spacing=3.0, subsize=9.0)
+        ra_grid, dec_grid = make_regular_grid(img, sn_ra=7.673662, sn_dec=-44.263846, spacing=3.0, subsize=9.0)
         np.testing.assert_allclose(ra_grid, test_ra, atol=1e-9), \
             "RA vals do not match"
         np.testing.assert_allclose(dec_grid, test_dec, atol=1e-9), \
             "Dec vals do not match"
+
+    # This section checks that no matter what combination of spacing and subsize, a grid point is never on the SN.
+
+    img = FITSImageStdHeaders(header=fits.Header(wcs_dict), path="/dev/null", data=np.zeros((25, 25)))
+    for subsize in [9.0, 10.0, 11.0, 12.0]:
+        for spacing in [0.5, 0.75, 1.0]:
+            ra_grid, dec_grid, closest_dist = make_regular_grid(img, sn_ra=7.673662, sn_dec=-44.263846,
+                                                                spacing=spacing, subsize=subsize, test_mode=True)
+            np.testing.assert_allclose(closest_dist, np.sqrt((spacing / 2)**2 * 2), atol=1e-6), \
+                "Grid point is too close to SN"
+            # Also check the returned RA/Dec grid, not just the internal pixel grid: converting the grid back to
+            # pixels must give the same closest distance. This catches x/y mix-ups in the pixel -> world step.
+            img_wcs = img.get_wcs()
+            sn_x, sn_y = img_wcs.world_to_pixel(7.673662, -44.263846)
+            gx, gy = img_wcs.world_to_pixel(np.asarray(ra_grid), np.asarray(dec_grid))
+            world_closest = np.min(np.sqrt((np.asarray(gx) - sn_x) ** 2 + (np.asarray(gy) - sn_y) ** 2))
+            np.testing.assert_allclose(world_closest, np.sqrt((spacing / 2)**2 * 2), atol=1e-4,
+                                       err_msg="Returned RA/Dec grid does not keep the SN between grid points")
 
 
 def test_make_adaptive_grid():

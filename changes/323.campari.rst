@@ -1,0 +1,1 @@
+Move the grid to make the SN point maximally distinct from the model grid

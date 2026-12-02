@@ -29,6 +29,7 @@ photometry:
       - 100
       spacing: 0.75
       turn_grid_off: false
+      shove_grid: true # Shove the regular grid so the SN lands between points. NEVER false for real data.
 
     simulations:
       avoid_non_linearity: false
