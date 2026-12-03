@@ -17,7 +17,7 @@ photometry:
     psf:
         galaxy_class: gaussian
         transient_class: gaussian
-        gaussian_sigma: -1.0 # Gaussian PSF sigma in pixels for both classes; -1 = snappl's default
+        # For a non-default gaussian sigma, set e.g. galaxy_kwargs / transient_kwargs: ["sigmax=0.43", "sigmay=0.43"]
         image_psf_suffix: _psf.npy
   campari_io:
     output_dir: /home/cfmeldorf/campari_out_dir
