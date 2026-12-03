@@ -5,6 +5,11 @@ import glob
 import os
 import sys
 import warnings
+try:
+    import pysqlite3
+    sys.modules["sqlite3"] = pysqlite3
+except ModuleNotFoundError:
+    pass
 
 # Common Library
 import numpy as np

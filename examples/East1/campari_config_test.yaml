@@ -13,6 +13,12 @@ augments:
   - ../../campari/tests/master_test_config.yaml
 
 photometry:
+  campari:
+    psf:
+        galaxy_class: gaussian
+        transient_class: gaussian
+        # For a non-default gaussian sigma, set e.g. galaxy_kwargs / transient_kwargs: ["sigmax=0.43", "sigmay=0.43"]
+        image_psf_suffix: _psf.npy
   campari_io:
     output_dir: /home/cfmeldorf/campari_out_dir
     debug_dir: /home/cfmeldorf/campari_debug_dir
