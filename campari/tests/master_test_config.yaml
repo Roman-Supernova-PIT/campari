@@ -22,7 +22,7 @@ photometry:
       transient_class: ou24PSF_slow
       galaxy_kwargs: []   # list of "key=value" strings passed to the galaxy PSF constructor
       transient_kwargs: []   # e.g. ["sigmax=0.43", "sigmay=0.43"] for a gaussian PSF
-
+      image_psf_suffix: _psf.npy # How we get the ePSFs. (Hacky, for now.)
     grid_options:
       type: contour
       percentiles:
