@@ -39,6 +39,7 @@ default_parameters = {
     "transient_start": 60010.0,
     "transient_end": 60060.0,
     "SED_file": None,
+    "allowed_pixel_flags": "0",
     "object_type": "SN",
     "fast_debug": False,
     "save_model": False,

@@ -79,6 +79,7 @@ def create_default_test_args(cfg):
     test_args.config = None
     test_args.observation_id_list = None
     test_args.SED_file = None
+    test_args.allowed_pixel_flags = "0"
 
     test_args.find_obj_prov_tag = None
     test_args.find_obj_process = None
