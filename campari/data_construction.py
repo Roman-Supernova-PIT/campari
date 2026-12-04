@@ -83,6 +83,7 @@ def construct_images(image_list, diaobj, size, band, subtract_background_method=
     else:
         common_zpt = 31.4
         SNLogger.debug(f"Using common zeropoint of {common_zpt} for all images to work in AB mags.")
+        original_zpts = np.array([i.get_zeropoint() for i in image_list])
 
     if nprocs > 1:
         # Create a global list of images to pull from so that they need to be pickled
