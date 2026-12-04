@@ -42,9 +42,9 @@
 #     gaussian_var: -1
 #     percentiles: [0, 90, 98, 100]
 #     spacing: 0.75
-#     subsize: 8
+#     subsize: 4
 #     turn_grid_off: false
-#     type: regular
+#     type: contour
 # - {ID: '20172782'}
 # - {ra: 7.0}
 # - {dec: -41.0}
