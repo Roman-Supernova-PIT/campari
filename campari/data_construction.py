@@ -81,14 +81,9 @@ def construct_images(image_list, diaobj, size, band, subtract_background_method=
     if skip_common_zpting:
         common_zpt = None
     else:
-        try:
-            original_zpts = np.array([i.get_zeropoint() for i in image_list])
-            common_zpt = original_zpts[0]
-            SNLogger.debug(f"Using common zeropoint of {common_zpt:.4f} from first image in list."
-            f"Zeropoint range in images: {np.min(original_zpts):.4f} - {np.max(original_zpts):.4f}")
-
-        except Exception as e:
-            raise ValueError(f"Could not get zeropoint from first image: {e}")
+        common_zpt = 31.4
+        SNLogger.debug(f"Using common zeropoint of {common_zpt} for all images to work in AB mags.")
+        original_zpts = np.array([i.get_zeropoint() for i in image_list])
 
     if nprocs > 1:
         # Create a global list of images to pull from so that they need to be pickled

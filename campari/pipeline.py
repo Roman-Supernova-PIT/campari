@@ -289,6 +289,14 @@ def main():
     parser.add_argument("--skip-common-zpting", action=argparse.BooleanOptionalAction, default=False, help="If True, "
                         "will skip the common zero pointing step. This should not be used in production, only in"
                         "old tests with images without zeropoints. Default False.")
+    parser.add_argument("--allowed-pixel-flags", type=str, default="0", help="Comma separated list of allowed pixel "
+                        "flags. Default 0. Roman flags are a binary system. Pass the location of bit the flags you want"
+                        " to allow. For example "
+                        "https://github.com/spacetelescope/roman_datamodels/blob/main/src/roman_datamodels/dqflags.py"
+                        " says that the flag 2**5 is high persistence. If you want to allow high persistence"
+                        " pixels, pass 5. NOT 32. The first item in the list should always be 0, which is"
+                        " the flag for good pixels. This will fail if you do not pass 0."
+                   )
 
     if cfg is not None:
         cfg.augment_argparse(parser)

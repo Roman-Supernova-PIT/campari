@@ -162,7 +162,7 @@ def calculate_background_level(im):
     bg, float, the estimated background level.
 
     """
-
+    SNLogger.debug(f"--BG CALC-- with cutout of size {im.shape}")
     sigma_clip = SigmaClip(sigma=3.0, maxiters=40)
     threshold = detect_threshold(im, nsigma=2.0, sigma_clip=sigma_clip)
     segment_img = detect_sources(im, threshold, npixels=10)
@@ -176,7 +176,36 @@ def calculate_background_level(im):
     return mean
 
 
-def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1):
+def parse_allowed_pixel_flags(allowed_pixel_flags):
+    """Parse the allowed pixel flags into a list of bit positions.
+
+    Inputs:
+    allowed_pixel_flags: str (comma separated, e.g. "0,5") or iterable of ints. Each entry is the bit position of
+                         a flag to allow, e.g. 5 allows 2**5 (high persistence). 0 means good pixels and must be
+                         present.
+
+    Outputs:
+    list of ints, the allowed bit positions.
+    """
+    if allowed_pixel_flags is None:
+        return [0]
+    if isinstance(allowed_pixel_flags, str):
+        try:
+            flags = [int(f.strip()) for f in allowed_pixel_flags.split(",") if f.strip() != ""]
+        except ValueError:
+            raise ValueError(f"Could not parse allowed pixel flags {allowed_pixel_flags!r}. Pass a comma separated "
+                             "list of integer bit positions, e.g. 0,5.")
+    else:
+        flags = [int(f) for f in allowed_pixel_flags]
+
+    if 0 not in flags:
+        raise ValueError(f"Allowed pixel flags must include 0 (good pixels). Got {flags}.")
+    if any(f < 0 for f in flags):
+        raise ValueError(f"Allowed pixel flags must be non-negative bit positions. Got {flags}.")
+    return flags
+
+
+def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, allowed_pixel_flags=None):
     """This function calculates the weights for each pixel in the cutout
         images.
 
@@ -193,6 +222,9 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1):
                     to weight   the pixels. This is in pixels.
     cutoff: float, the cutoff distance in pixels. Pixels further than this
                     distance from the supernova are given a weight of 0.
+    allowed_pixel_flags: list of ints, bit positions of pixel flags that are allowed. 0 means good pixels. Pixels
+                    with any flag bit set that is not in this list get a weight of 0. Default None, which
+                    means [0], i.e. any flagged pixel gets a weight of 0.
 
     Outputs:
     wgt_matrix: list of numpy arrays of floats, each array is the weights for
@@ -202,6 +234,12 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1):
     size = images[0].image_shape[0]
     wcs_list = [im.get_wcs() for im in images]
     error = [im.noise for im in images]
+    masked_pixels = [im.flags for im in images]
+
+    allowed_pixel_flags = parse_allowed_pixel_flags(allowed_pixel_flags)
+    allowed_mask = sum(1 << b for b in set(allowed_pixel_flags) if b != 0)
+    # Every bit that is not allowed. Done in uint64 so bit positions up to 63 work.
+    disallowed_mask = np.uint64(~allowed_mask & (2**64 - 1))
 
     wgt_matrix = []
 
@@ -258,7 +296,14 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1):
         inv_var = 1 / (error[i].flatten())**2
         inv_var = np.nan_to_num(inv_var, nan=0.0)
         wgt *= inv_var
+
+        bad_pixels = (np.asarray(masked_pixels[i]).flatten().astype(np.uint64) & disallowed_mask) != 0
+        wgt[bad_pixels] = 0
+        SNLogger.debug(f"Removing {np.sum(bad_pixels)} masked pixels from the weight matrix (allowed flag bits "
+                       f"{sorted(set(allowed_pixel_flags))}, allowed mask {allowed_mask}).")
+
         wgt_matrix.append(wgt)
+
     return wgt_matrix
 
 

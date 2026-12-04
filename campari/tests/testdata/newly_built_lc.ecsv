@@ -11,8 +11,8 @@
 # - {name: sca, datatype: int64}
 # - {name: pix_x, unit: pix, datatype: float64}
 # - {name: pix_y, unit: pix, datatype: float64}
-# - {name: mag_fit, datatype: float64}
-# - {name: mag_fit_err, datatype: float64}
+# - {name: mag, datatype: float64}
+# - {name: mag_err, datatype: float64}
 # - {name: x_cutout, datatype: float64}
 # - {name: y_cutout, datatype: float64}
 # - {name: sky_background, datatype: float64}
@@ -28,26 +28,30 @@
 # - {subtract_background_method: calculate}
 # - {use_real_images: true}
 # - {print_memory_usage: false}
-# - {preplot_cutouts: true}
-# - {postplot_cutouts: true}
-# - {save_memory_file_name: test_memory_file}
-# - psf: {galaxy_class: gaussian, transient_class: gaussian}
+# - {preplot_cutouts: false}
+# - {postplot_cutouts: false}
+# - {save_memory_file_name: None}
+# - psf:
+#     galaxy_class: ou24PSF
+#     galaxy_kwargs: []
+#     transient_class: ou24PSF_slow
+#     transient_kwargs: []
 # - grid_options:
-#     cutoff: 5
+#     cutoff: 4
 #     error_floor: 0.0
 #     gaussian_var: -1
 #     percentiles: [0, 90, 98, 100]
 #     spacing: 0.75
-#     subsize: 8
+#     subsize: 4
 #     turn_grid_off: false
-#     type: regular
+#     type: contour
 # - {ID: '20172782'}
 # - {ra: 7.0}
 # - {dec: -41.0}
 # - {band: Y106}
 # - {diaobject_position_id: null}
-# - {provenance_id: aaf67437-7d21-5bbf-8cd7-864625f36516}
-# - {diaobject_id: 7a2fbead-ec3e-477e-9712-8b17743ef65c}
+# - {provenance_id: bd40147a-f0db-8104-0b1d-2bf6db7e93ee}
+# - {diaobject_id: 018b6870-f685-436b-aef1-6b656d8dd3f9}
 # - {iau_name: null}
 # - {ra_err: 0.0}
 # - {dec_err: 0.0}
@@ -56,5 +60,5 @@
 # - {pre_transient_images: 1}
 # - {post_transient_images: 0}
 # schema: astropy-2.0
-mjd flux flux_err zpt NEA sky_rms observation_id sca pix_x pix_y mag_fit mag_fit_err x_cutout y_cutout sky_background
+mjd flux flux_err zpt NEA sky_rms observation_id sca pix_x pix_y mag mag_err x_cutout y_cutout sky_background
 62495.605 100.0 10.0 15.023547191066584 0.0 0.0 35198 2 68565.85410581 127021.05784706 27.661655753326713 0.10857362047581294 68565.85410580816 127021.05784706218 0.0
