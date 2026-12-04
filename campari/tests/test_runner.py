@@ -61,6 +61,7 @@ def create_default_test_args(cfg):
     test_args.create_ltcv_provenance = False
     test_args.save_to_db = False
     test_args.add_truth_to_lc = False
+    test_args.skip_common_zpting = False
 
     config = cfg
 
