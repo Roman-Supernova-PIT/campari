@@ -83,7 +83,7 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
                    save_model=False, prebuilt_psf_matrix=None,
                    prebuilt_sn_matrix=None, gaussian_var=None,
                    cutoff=None, error_floor=None, subsize=None,
-                   nprocs=None, skip_common_zpting=False):
+                   nprocs=None, skip_common_zpting=False, allowed_pixel_flags=None):
     psf_matrix = []
     sn_matrix = []
 
@@ -240,7 +240,8 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
 
     if weighting:
         wgt_matrix = get_weights(cutout_image_list, diaobj.ra, diaobj.dec, gaussian_var=gaussian_var,
-                                 cutoff=cutoff, error_floor=error_floor)
+                                 cutoff=cutoff, error_floor=error_floor,
+                                 allowed_pixel_flags=allowed_pixel_flags)
     else:
         wgt_matrix = np.ones(psf_matrix.shape[0])
 

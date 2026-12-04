@@ -5,6 +5,7 @@ import pathlib
 import sys
 import tempfile
 import warnings
+from types import SimpleNamespace
 
 # Common Library
 import matplotlib
@@ -46,6 +47,7 @@ from campari.utils import (calc_mag_and_err,
                            calculate_local_surface_brightness,
                            get_weights,
                            make_sim_param_grid,
+                           parse_allowed_pixel_flags,
                            campari_lightcurve_model)
 import snappl
 from snappl.dbclient import SNPITDBClient
@@ -658,6 +660,52 @@ def test_get_weights():
     test_wgt_matrix = np.load(pathlib.Path(__file__).parent
                               / "testdata/test_wgt_matrix.npy")
     np.testing.assert_allclose(wgt_matrix, test_wgt_matrix, atol=1e-7)
+
+
+def test_get_weights_allowed_pixel_flags():
+    # Fake 3x3 image!
+    flags = np.zeros((3, 3), dtype=np.uint32)
+    flags[0, 0] = 2**5             # high persistence only
+    flags[0, 1] = 2**5 + 2**2      # high persistence plus another flag
+    flags[0, 2] = 2**31            # a high bit
+    fake_image = SimpleNamespace(image_shape=(3, 3), get_wcs=lambda: None,
+                                 noise=np.full((3, 3), 2.0), flags=flags)
+
+    def weights(allowed):
+        """ Get the weights for the fake image with certain allowed pix flags."""
+        fake_image.noise = np.full((3, 3), 2.0)
+        return get_weights([fake_image], 0, 0, gaussian_var=None, cutoff=None,
+                           allowed_pixel_flags=allowed)[0].reshape(3, 3)
+
+    for allowed in [None, [0]]:
+        # Passing None should be the same as passing [0], the default!
+        wgt = weights(allowed)
+        assert np.all(wgt[0] == 0)
+        assert np.all(wgt[1:] > 0)
+
+    wgt = weights([0, 5])
+    assert wgt[0, 0] > 0
+    assert wgt[0, 1] == 0
+    assert wgt[0, 2] == 0
+    assert np.all(wgt[1:] > 0)
+
+    wgt = weights([0, 5, 31])
+    assert wgt[0, 0] > 0
+    assert wgt[0, 1] == 0
+    assert wgt[0, 2] > 0
+
+
+def test_parse_allowed_pixel_flags():
+    assert parse_allowed_pixel_flags("0") == [0]
+    assert parse_allowed_pixel_flags("0, 5,40") == [0, 5, 40]
+    assert parse_allowed_pixel_flags([0, 5]) == [0, 5]
+    assert parse_allowed_pixel_flags(None) == [0]
+    with pytest.raises(ValueError, match="must include 0"):
+        parse_allowed_pixel_flags("5")
+    with pytest.raises(ValueError, match="non-negative"):
+        parse_allowed_pixel_flags("0,-1")
+    with pytest.raises(ValueError, match="Could not parse"):
+        parse_allowed_pixel_flags("0,abc")
 
 
 def test_construct_transient_scene():

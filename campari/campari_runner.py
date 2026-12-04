@@ -34,7 +34,7 @@ from campari.io import (
     save_lightcurve,
 )
 from campari.run_one_object import run_one_object
-from campari.utils import banner, convert_band_name, delete_memory_file, print_mem
+from campari.utils import banner, convert_band_name, delete_memory_file, parse_allowed_pixel_flags, print_mem
 from campari.plotting import plot_postrun_summary
 
 
@@ -109,6 +109,8 @@ class campari_runner:
         self.nprocs = kwargs["nprocs"]
 
         self.SED_file = kwargs["SED_file"]
+        self.allowed_pixel_flags = parse_allowed_pixel_flags(kwargs["allowed_pixel_flags"])
+        SNLogger.debug(f"Allowed pixel flag bits: {self.allowed_pixel_flags}")
 
         self.skip_common_zpting = kwargs["skip_common_zpting"]
 
@@ -408,7 +410,8 @@ class campari_runner:
                            prebuilt_psf_matrix=prebuilt_psf_matrix,
                            prebuilt_sn_matrix=prebuilt_sn_matrix, nprocs=self.nprocs, gaussian_var=self.gaussian_var,
                            cutoff=self.cutoff, error_floor=self.error_floor,
-                           skip_common_zpting=self.skip_common_zpting)
+                           skip_common_zpting=self.skip_common_zpting,
+                           allowed_pixel_flags=self.allowed_pixel_flags)
 
         return lightcurve_model
 
