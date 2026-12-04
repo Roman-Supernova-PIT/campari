@@ -77,6 +77,7 @@ RUNNER_DEFAULTS = {
     "save_to_db": False,
     "add_truth_to_lc": False,
     "nprocs": 20,
+    "skip_common_zpting": False,
 }
 
 CONFIG_DEFAULTS = {
