@@ -302,6 +302,7 @@ lettered_band_dicts = {
         "F087": "Z087",
         "F106": "Y106",
         "F129": "J129",
+        "F146": "W146",
         "F158": "H158",
         "F184": "F184",
         "F213": "K213",
@@ -311,6 +312,7 @@ lettered_band_dicts = {
         "J129": "J129",
         "H158": "H158",
         "K213": "K213",
+        "W146": "W146",
     }
 
 
@@ -348,6 +350,7 @@ def calc_mag_and_err(flux, sigma_flux, band, zp=None):
         "R062": 161.025,
         "Y106": 302.275,
         "Z087": 101.7,
+        "W146": 1.0,  # Dummy placeholder: W146 exptime unknown. Mag from this function is not used downstream.
     }
     flux = np.atleast_1d(flux)
     sigma_flux = np.atleast_1d(sigma_flux)

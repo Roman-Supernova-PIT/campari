@@ -1,4 +1,5 @@
 # Standard Library
+import os
 from types import SimpleNamespace
 import warnings
 
@@ -38,6 +39,19 @@ def _image_psf_path(image_path, suffix):
 _IMAGE_PSF_CACHE = {}
 
 
+def image_psf_file(image_path):
+    """Path of the image-sampled PSF stamp (.npy) for an image, as photutilsImagePSF reads it: the image path with
+    "_cal.asdf" replaced by photometry.campari.psf.image_psf_suffix (default "_psf.npy"), in the directory
+    photometry.campari.psf.image_psf_dir if that is set, else next to the image."""
+    cfg = Config.get()
+    suffix = cfg.value("photometry.campari.psf.image_psf_suffix", default=None)
+    psf_path = _image_psf_path(str(image_path), suffix or "_psf.npy")
+    psf_dir = cfg.value("photometry.campari.psf.image_psf_dir", default=None)
+    if psf_dir not in (None, "", "None", "null"):  # strings: the value may come from the command line
+        psf_path = os.path.join(os.path.expanduser(str(psf_dir)), os.path.basename(psf_path))
+    return psf_path
+
+
 def _load_image_psf(psf_path):
     if psf_path not in _IMAGE_PSF_CACHE:
         try:
@@ -58,7 +72,9 @@ def _parse_psf_kwargs(kwarg_list, psfclass=None, image=None, stamp_size=None):
 
     If psfclass is "photutilsImagePSF" and no "data" kwarg was given, an image-sampled PSF stamp is read from a
     .npy file next to the image, at the image's path with "_cal.asdf" replaced by
-    photometry.campari.psf.image_psf_suffix (default "_psf.npy"). The stamp is used as is (no renormalisation),
+    photometry.campari.psf.image_psf_suffix (default "_psf.npy"). If photometry.campari.psf.image_psf_dir is set,
+    the file of that name is read from that directory instead (for images in a read-only directory; snappl resolves
+    symlinks, so a stamp next to a symlinked image is never found). The stamp is used as is (no renormalisation),
     zero-padded by stamp_size on every side so that PSFs shifted across the cutout are not cut off, and get_stamp
     returns stamp_size x stamp_size stamps. Explicit "x" / "y" kwargs override the default of 0.
     """
@@ -82,9 +98,7 @@ def _parse_psf_kwargs(kwarg_list, psfclass=None, image=None, stamp_size=None):
         path = getattr(image, "full_filepath", None)
         if path is None:
             raise ValueError("photutilsImagePSF needs the image's file path to find its PSF stamp file")
-        suffix = Config.get().value("photometry.campari.psf.image_psf_suffix", default=None)
-        psf_path = _image_psf_path(str(path), suffix or "_psf.npy")
-        stamp = _load_image_psf(psf_path)
+        stamp = _load_image_psf(image_psf_file(path))
         pad = int(stamp_size) if stamp_size is not None else stamp.shape[0]
         kwargs["data"] = np.pad(stamp, pad)
         kwargs.setdefault("x", 0)
