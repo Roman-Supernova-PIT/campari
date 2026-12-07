@@ -1,0 +1,1 @@
+Give campari the ability to adjust images to a common zeropoint.

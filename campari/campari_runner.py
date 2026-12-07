@@ -112,6 +112,8 @@ class campari_runner:
         self.allowed_pixel_flags = parse_allowed_pixel_flags(kwargs["allowed_pixel_flags"])
         SNLogger.debug(f"Allowed pixel flag bits: {self.allowed_pixel_flags}")
 
+        self.skip_common_zpting = kwargs["skip_common_zpting"]
+
         self.size = self.cfg.value("photometry.campari.cutout_size")
         self.method = self.cfg.value("photometry.campari.method")
         self.make_initial_guess = self.cfg.value("photometry.campari.make_initial_guess")
@@ -408,6 +410,7 @@ class campari_runner:
                            prebuilt_psf_matrix=prebuilt_psf_matrix,
                            prebuilt_sn_matrix=prebuilt_sn_matrix, nprocs=self.nprocs, gaussian_var=self.gaussian_var,
                            cutoff=self.cutoff, error_floor=self.error_floor,
+                           skip_common_zpting=self.skip_common_zpting,
                            allowed_pixel_flags=self.allowed_pixel_flags)
 
         return lightcurve_model
