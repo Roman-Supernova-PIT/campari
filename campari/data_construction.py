@@ -80,6 +80,7 @@ def construct_images(image_list, diaobj, size, band, subtract_background_method=
 
     if skip_common_zpting:
         common_zpt = None
+        original_zpts = None
     else:
         common_zpt = 31.4
         SNLogger.debug(f"Using common zeropoint of {common_zpt} for all images to work in AB mags.")

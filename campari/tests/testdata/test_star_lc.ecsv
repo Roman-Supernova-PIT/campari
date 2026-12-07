@@ -29,11 +29,16 @@
 # - {use_real_images: true}
 # - {print_memory_usage: false}
 # - {preplot_cutouts: false}
+# - {postplot_cutouts: false}
 # - {save_memory_file_name: None}
-# - psf: {galaxy_class: ou24PSF, transient_class: ou24PSF_slow}
+# - psf:
+#     galaxy_class: ou24PSF
+#     galaxy_kwargs: []
+#     transient_class: ou24PSF_slow
+#     transient_kwargs: []
 # - grid_options:
 #     cutoff: 4
-#     error_floor: 1.0
+#     error_floor: null
 #     gaussian_var: 1000
 #     percentiles: [0, 90, 98, 100]
 #     spacing: 0.75
@@ -45,8 +50,8 @@
 # - {dec: -44.809659}
 # - {band: Y106}
 # - {diaobject_position_id: null}
-# - {provenance_id: bfeccb2d-5df8-c006-e25d-fe152cafb8a6}
-# - {diaobject_id: d99f3210-4177-4f86-a129-4baff602913f}
+# - {provenance_id: 78bafadd-e439-2168-1e10-30f73e22e1df}
+# - {diaobject_id: b27c0601-ebdc-4c82-aae0-a5aec7176fde}
 # - {iau_name: null}
 # - {ra_err: 0.0}
 # - {dec_err: 0.0}
@@ -89,4 +94,4 @@
 #       value: !astropy.table.SerializedColumn {name: zpt}
 # schema: astropy-2.0
 mjd flux flux_err zpt NEA sky_rms pointing sca pix_x pix_y mag mag_err x_cutout y_cutout sky_background
-62455.669 358946.94104248745 140.32030417896212 15.023547191066584 0.0 0.0 35198 2 286.23733052601574 1091.4859035809764 18.77408011179376 0.000424438314106539 5.237330526571221 5.485903585548659 108.0
+62455.669 112297.05488367486 43.899400570722776 31.4 0.0 0.0 35198 2 286.23733052601574 1091.4859035809764 18.77407908362375 0.0004244382777107222 5.237330526571221 5.485903585548659 33.787919760990235

@@ -42,7 +42,7 @@
 #     transient_kwargs: []
 # - grid_options:
 #     cutoff: 4
-#     error_floor: 0.0
+#     error_floor: null
 #     gaussian_var: 1000
 #     percentiles: [0, 90, 98, 100]
 #     spacing: 0.75
@@ -54,13 +54,13 @@
 # - {dec: -44.80718106491529}
 # - {band: Y106}
 # - {diaobject_position_id: null}
-# - {provenance_id: 08b80658-420e-3462-24aa-1df5de7f84b2}
-# - {diaobject_id: 3c175c1a-adae-4ecb-98a7-0e68b8693a7f}
+# - {provenance_id: ddeac097-0fbe-4c9f-484d-5a1794613fe3}
+# - {diaobject_id: 55dbc507-b599-4279-b6a4-0bfb8bb169fb}
 # - {iau_name: null}
 # - {ra_err: 0.0}
 # - {dec_err: 0.0}
 # - {ra_dec_covar: 0.0}
-# - {local_surface_brightness_Y106: 31.508449068242154}
+# - {local_surface_brightness_Y106: 31.508449068242147}
 # - {pre_transient_images: 1}
 # - {post_transient_images: 0}
 # - __serialized_columns__:
@@ -98,4 +98,4 @@
 #       value: !astropy.table.SerializedColumn {name: zpt}
 # schema: astropy-2.0
 mjd flux flux_err zpt NEA sky_rms pointing sca pix_x pix_y mag mag_err x_cutout y_cutout sky_background sim_realized_flux sim_true_flux sim_realized_mag sim_true_mag
-62455.669 925.921163666617 259.3483398067261 15.023547191066584 0.0 0.0 35198 2 1036.0534837027858 978.2483375181504 25.245220726260385 0.30411215686766857 9.053483702785725 9.248337518150347 108.0 1040.0 1069.10031 25.119072405079763 25.089109614636662
+62455.669 289.67633716048664 81.1374156712573 31.4 0.0 0.0 35198 2 1036.0534837027858 978.2483375181504 25.24521744908371 0.30411123883407803 9.053483702785725 9.248337518150347 33.787919760990235 1040.0 1069.10031 25.119072405079763 25.089109614636662

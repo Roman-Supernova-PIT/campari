@@ -176,10 +176,10 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
 
     no_transient_cutouts = [a for a in cutout_image_list if a.mjd < diaobj.mjd_start or a.mjd > diaobj.mjd_end]
     if len(no_transient_cutouts) > 0:
-        LSB = calculate_local_surface_brightness(no_transient_cutouts, cutout_pix=2)
+        LSB = calculate_local_surface_brightness(no_transient_cutouts, cutout_pix=2, zp=common_zpt)
     else:
         # This is used for stars only, essentially. LSB just can't be None.
-        LSB = calculate_local_surface_brightness(cutout_image_list, cutout_pix=2)
+        LSB = calculate_local_surface_brightness(cutout_image_list, cutout_pix=2, zp=common_zpt)
 
     # Build the backgrounds loop
     model_results = []
@@ -338,7 +338,8 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
             cutout_image_list=cutout_image_list, galaxy_images=np.array(galaxy_images), noise_maps=np.array(noise_maps),
             diaobj=diaobj, object_type=object_type, sky_background=sky_background,
             pre_transient_images=num_pre_transient_images,
-            post_transient_images=num_post_transient_images
+            post_transient_images=num_post_transient_images,
+            original_zpts=original_zpts, common_zpt=common_zpt
         )
 
     return lightcurve_model

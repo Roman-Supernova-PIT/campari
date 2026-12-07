@@ -346,8 +346,10 @@ def calc_mag_and_err(flux, sigma_flux, band, zp=None):
     flux: float or array of floats, the flux
     sigma_flux: float or array of floats, the flux error
     band: str, the bandpass of the images used
-    zp: float, the zeropoint of the bandpass. If None, use the galsim-
-                calculated value.
+    zp: float, the AB zeropoint of the images the flux was measured on, i.e.
+                mag = -2.5 * log10(flux) + zp. If None, use the galsim-calculated
+                bandpass zeropoint, which is in photons/s/cm^2, and so convert
+                using the exposure time and collecting area.
 
     Returns:
     mag: float or array of floats, the AB magnitude
@@ -369,9 +371,14 @@ def calc_mag_and_err(flux, sigma_flux, band, zp=None):
     flux = np.atleast_1d(flux)
     sigma_flux = np.atleast_1d(sigma_flux)
 
-    area_eff = roman.collecting_area
-    zp = roman.getBandpasses()[band].zeropoint if zp is None else zp
-    mag = -2.5 * np.log10(flux) + 2.5 * np.log10(exptime[band] * area_eff) + zp
+    if zp is None:
+        area_eff = roman.collecting_area
+        zp = roman.getBandpasses()[band].zeropoint
+        mag = -2.5 * np.log10(flux) + 2.5 * np.log10(exptime[band] * area_eff) + zp
+    else:
+        # zp is already a full image zeropoint (e.g. campari's common zeropoint), which
+        # includes the exposure time and collecting area.
+        mag = -2.5 * np.log10(flux) + zp
     magerr = 2.5 / np.log(10) * (sigma_flux / flux)
     magerr[flux < 0] = np.nan
     return mag, magerr, zp
@@ -390,7 +397,7 @@ def make_sim_param_grid(params):
     return flat_grid
 
 
-def calculate_local_surface_brightness(image_object_list, cutout_pix=2, pixel_scale=0.11):
+def calculate_local_surface_brightness(image_object_list, cutout_pix=2, pixel_scale=0.11, zp=None):
     """A function to calculate the local surface brightness in a nondetection image.
 
     Parameters
@@ -402,6 +409,9 @@ def calculate_local_surface_brightness(image_object_list, cutout_pix=2, pixel_sc
         total width will be 2*cutout_pix + 1. The default is 2 for a 5x5 cutout.
     pixel_scale : float, optional
         The pixel scale of the images in arcseconds/pixel. The default is 0.11, which is the pixel scale of Roman.
+    zp : float, optional
+        The AB zeropoint of the images (e.g. campari's common zeropoint). If None, the galsim bandpass
+        zeropoint is used, which is only correct for images in their original units.
 
     Returns
     -------
@@ -432,7 +442,7 @@ def calculate_local_surface_brightness(image_object_list, cutout_pix=2, pixel_sc
                        " to avoid errors in magnitude calculation.")
     flux_in_image_center[flux_in_image_center < 0] = 1
     mag_in_image_center, _, _ = calc_mag_and_err(
-        flux_in_image_center, np.ones_like(flux_in_image_center), band
+        flux_in_image_center, np.ones_like(flux_in_image_center), band, zp=zp
     )
 
     cutout_width = (2 * cutout_pix + 1) * pixel_scale  # arcsec
