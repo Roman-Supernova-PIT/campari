@@ -58,7 +58,9 @@ class campari_lightcurve_model:
         sky_background=None,
         image_collection_prov=None,
         sca_x_locations=None,
-        sca_y_locations=None
+        sca_y_locations=None,
+        original_zpts=None,
+        common_zpt=None,
     ):
         """Initialize the Campari lightcurve model with the SNID and its properties.
         Parameters
@@ -107,6 +109,12 @@ class campari_lightcurve_model:
             The local surface brightness around the transient location in mag/arcsec^2.
         sky_background: list
             The sky background fluxes subtracted out of each image cutout.
+        original_zpts: array
+            In the same order as image_list, the original zpts of each image before campari
+            re-zeropoints them.
+        common_zpt: float
+            The common zpt that campari re-zeropoints all images to. This is the zpt of the
+            first image in image_list.
         """
         self.diaobj = diaobj
         self.flux = flux
@@ -134,6 +142,8 @@ class campari_lightcurve_model:
         self.image_collection_prov = image_collection_prov
         self.sca_x_locations = sca_x_locations
         self.sca_y_locations = sca_y_locations
+        self.original_zpts = original_zpts
+        self.common_zpt = common_zpt
 
 
 def gaussian(x, A, mu, sigma):
@@ -195,7 +205,7 @@ def parse_allowed_pixel_flags(allowed_pixel_flags):
     return flags
 
 
-def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, allowed_pixel_flags=None):
+def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=None, allowed_pixel_flags=None):
     """This function calculates the weights for each pixel in the cutout
         images.
 
@@ -215,6 +225,9 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, all
     allowed_pixel_flags: list of ints, bit positions of pixel flags that are allowed. 0 means good pixels. Pixels
                     with any flag bit set that is not in this list get a weight of 0. Default None, which
                     means [0], i.e. any flagged pixel gets a weight of 0.
+    error_floor: float or None, minimum value the per-pixel error is clipped to before computing
+                    inverse-variance weights. This is in the units of the image noise *after*
+                    re-zeropointing to the common zeropoint. Default None, which means no floor is applied.
 
     Outputs:
     wgt_matrix: list of numpy arrays of floats, each array is the weights for
@@ -233,8 +246,11 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, all
 
     wgt_matrix = []
 
-    SNLogger.debug(f"Using an error floor of {error_floor} in get_weights to avoid excessively high weights from "
-    "very low error pixels.")
+    if error_floor is not None:
+        SNLogger.debug(f"Using an error floor of {error_floor} in get_weights to avoid excessively high weights "
+                       "from very low error pixels.")
+    else:
+        SNLogger.debug("No error floor applied in get_weights.")
 
     for i, wcs in enumerate(wcs_list):
         if gaussian_var is not None:
@@ -282,7 +298,8 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, all
             # seems to minimize the problem.
             SNLogger.debug(f"Weighting pixels to zero that are beyond cutoff {cutoff} pixels from the SN location.")
 
-        error[i][np.where(error[i] <= error_floor)] = error_floor
+        if error_floor is not None:
+            error[i][np.where(error[i] <= error_floor)] = error_floor
         inv_var = 1 / (error[i].flatten())**2
         inv_var = np.nan_to_num(inv_var, nan=0.0)
         wgt *= inv_var
@@ -329,8 +346,10 @@ def calc_mag_and_err(flux, sigma_flux, band, zp=None):
     flux: float or array of floats, the flux
     sigma_flux: float or array of floats, the flux error
     band: str, the bandpass of the images used
-    zp: float, the zeropoint of the bandpass. If None, use the galsim-
-                calculated value.
+    zp: float, the AB zeropoint of the images the flux was measured on, i.e.
+                mag = -2.5 * log10(flux) + zp. If None, use the galsim-calculated
+                bandpass zeropoint, which is in photons/s/cm^2, and so convert
+                using the exposure time and collecting area.
 
     Returns:
     mag: float or array of floats, the AB magnitude
@@ -352,9 +371,14 @@ def calc_mag_and_err(flux, sigma_flux, band, zp=None):
     flux = np.atleast_1d(flux)
     sigma_flux = np.atleast_1d(sigma_flux)
 
-    area_eff = roman.collecting_area
-    zp = roman.getBandpasses()[band].zeropoint if zp is None else zp
-    mag = -2.5 * np.log10(flux) + 2.5 * np.log10(exptime[band] * area_eff) + zp
+    if zp is None:
+        area_eff = roman.collecting_area
+        zp = roman.getBandpasses()[band].zeropoint
+        mag = -2.5 * np.log10(flux) + 2.5 * np.log10(exptime[band] * area_eff) + zp
+    else:
+        # zp is already a full image zeropoint (e.g. campari's common zeropoint), which
+        # includes the exposure time and collecting area.
+        mag = -2.5 * np.log10(flux) + zp
     magerr = 2.5 / np.log(10) * (sigma_flux / flux)
     magerr[flux < 0] = np.nan
     return mag, magerr, zp
@@ -373,7 +397,7 @@ def make_sim_param_grid(params):
     return flat_grid
 
 
-def calculate_local_surface_brightness(image_object_list, cutout_pix=2, pixel_scale=0.11):
+def calculate_local_surface_brightness(image_object_list, cutout_pix=2, pixel_scale=0.11, zp=None):
     """A function to calculate the local surface brightness in a nondetection image.
 
     Parameters
@@ -385,6 +409,9 @@ def calculate_local_surface_brightness(image_object_list, cutout_pix=2, pixel_sc
         total width will be 2*cutout_pix + 1. The default is 2 for a 5x5 cutout.
     pixel_scale : float, optional
         The pixel scale of the images in arcseconds/pixel. The default is 0.11, which is the pixel scale of Roman.
+    zp : float, optional
+        The AB zeropoint of the images (e.g. campari's common zeropoint). If None, the galsim bandpass
+        zeropoint is used, which is only correct for images in their original units.
 
     Returns
     -------
@@ -415,7 +442,7 @@ def calculate_local_surface_brightness(image_object_list, cutout_pix=2, pixel_sc
                        " to avoid errors in magnitude calculation.")
     flux_in_image_center[flux_in_image_center < 0] = 1
     mag_in_image_center, _, _ = calc_mag_and_err(
-        flux_in_image_center, np.ones_like(flux_in_image_center), band
+        flux_in_image_center, np.ones_like(flux_in_image_center), band, zp=zp
     )
 
     cutout_width = (2 * cutout_pix + 1) * pixel_scale  # arcsec
