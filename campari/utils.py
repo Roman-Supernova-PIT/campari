@@ -205,7 +205,7 @@ def parse_allowed_pixel_flags(allowed_pixel_flags):
     return flags
 
 
-def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, allowed_pixel_flags=None):
+def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=None, allowed_pixel_flags=None):
     """This function calculates the weights for each pixel in the cutout
         images.
 
@@ -225,6 +225,9 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, all
     allowed_pixel_flags: list of ints, bit positions of pixel flags that are allowed. 0 means good pixels. Pixels
                     with any flag bit set that is not in this list get a weight of 0. Default None, which
                     means [0], i.e. any flagged pixel gets a weight of 0.
+    error_floor: float or None, minimum value the per-pixel error is clipped to before computing
+                    inverse-variance weights. This is in the units of the image noise *after*
+                    re-zeropointing to the common zeropoint. Default None, which means no floor is applied.
 
     Outputs:
     wgt_matrix: list of numpy arrays of floats, each array is the weights for
@@ -243,8 +246,11 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, all
 
     wgt_matrix = []
 
-    SNLogger.debug(f"Using an error floor of {error_floor} in get_weights to avoid excessively high weights from "
-    "very low error pixels.")
+    if error_floor is not None:
+        SNLogger.debug(f"Using an error floor of {error_floor} in get_weights to avoid excessively high weights "
+                       "from very low error pixels.")
+    else:
+        SNLogger.debug("No error floor applied in get_weights.")
 
     for i, wcs in enumerate(wcs_list):
         if gaussian_var is not None:
@@ -292,7 +298,8 @@ def get_weights(images, ra, dec, gaussian_var=1000, cutoff=4, error_floor=1, all
             # seems to minimize the problem.
             SNLogger.debug(f"Weighting pixels to zero that are beyond cutoff {cutoff} pixels from the SN location.")
 
-        error[i][np.where(error[i] <= error_floor)] = error_floor
+        if error_floor is not None:
+            error[i][np.where(error[i] <= error_floor)] = error_floor
         inv_var = 1 / (error[i].flatten())**2
         inv_var = np.nan_to_num(inv_var, nan=0.0)
         wgt *= inv_var
