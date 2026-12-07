@@ -6,6 +6,7 @@ import sys
 # Common Library
 from astropy.utils.exceptions import AstropyWarning
 from erfa import ErfaWarning
+import crds
 import multiprocessing
 import numpy as np
 from photutils.background import LocalBackground, MedianBackground
@@ -43,6 +44,41 @@ def _construct_one_image_worker(indx, ra, dec, band, size, truth, subtract_backg
         truth=truth, subtract_background_method=subtract_background_method,
         common_zpt=common_zpt
     )
+
+
+def _prefetch_crds_references(image_list, band, reftypes=("area",)):
+    """Make sure the CRDS reference files the workers need are in the local cache.
+
+    snappl's RomanDatamodelImage.get_data calls crds.getreferences, which downloads any
+    reference file that isn't cached. When several pool workers need the same uncached
+    file at once, one downloads it and the others give up waiting for the CRDS lock
+    after 5 seconds. CRDS then hands back the path to a file that doesn't exist yet,
+    and the worker crashes with FileNotFoundError. Resolving the references here,
+    serially in the parent process before forking, means every file is downloaded
+    exactly once and is already on disk when the workers ask for it.
+
+    Inputs:
+    image_list: list of snappl.image.Image objects. Images that aren't roman
+        datamodel images (i.e. don't need CRDS) are skipped.
+    band: str, the band being fit. Images in other bands are skipped, since
+        construct_one_image skips them too.
+    reftypes: iterable of str, the CRDS reference types to fetch.
+    """
+    n_checked = 0
+    for indx, image in enumerate(image_list):
+        if not hasattr(image, "_with_dm"):
+            continue
+        if image.band[1:] != band[1:]:  # Ignore letter, as construct_one_image does
+            continue
+        try:
+            with image._with_dm() as dm:
+                crds.getreferences(dm.get_crds_parameters(), reftypes=list(reftypes), observatory="roman")
+            n_checked += 1
+        except Exception as e:
+            # Don't fail here; if the reference really can't be had, the worker will
+            # raise a clearer error when it tries to use it.
+            SNLogger.warning(f"Could not pre-fetch CRDS references {list(reftypes)} for image {indx}: {e}")
+    SNLogger.debug(f"Pre-fetched CRDS references {list(reftypes)} for {n_checked} images")
 
 
 def construct_images(image_list, diaobj, size, band, subtract_background_method=True, nprocs=1,
@@ -92,6 +128,9 @@ def construct_images(image_list, diaobj, size, band, subtract_background_method=
         global _construct_images_shared_list
         _construct_images_shared_list = image_list
         SNLogger.debug(f"Using {nprocs} processes for model building")
+        # Download any missing CRDS reference files before forking, so that workers
+        # don't race each other to download the same file.
+        _prefetch_crds_references(image_list, band)
         ctx = multiprocessing.get_context("fork")
         with ctx.Pool(nprocs) as pool:
             for indx, image in enumerate(image_list):
