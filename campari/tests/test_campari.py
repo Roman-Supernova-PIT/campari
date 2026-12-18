@@ -6,6 +6,7 @@ import pathlib
 import sys
 import tempfile
 import warnings
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 # Common Library
@@ -27,7 +28,7 @@ import galsim
 
 # SNPIT
 from campari import pipeline
-from campari.data_construction import find_all_exposures, construct_one_image
+from campari.data_construction import add_dumo, find_all_exposures, construct_one_image
 from campari.image_simulator_run import run_sim
 from campari.io import (
     build_lightcurve,
@@ -694,6 +695,59 @@ def test_get_weights_allowed_pixel_flags():
     assert wgt[0, 0] > 0
     assert wgt[0, 1] == 0
     assert wgt[0, 2] > 0
+
+
+def test_add_dumo(monkeypatch):
+    class FakeDM(dict):
+        dumo = np.array([[1.0, 2.0], [np.nan, 4.0]], dtype=np.float16)
+
+        def get_crds_parameters(self):
+            return {}
+
+    class FakeImage:
+        full_filepath = "fake.asdf"
+        dm = FakeDM(dumo=None)
+
+        def __init__(self):
+            self.data = np.full((2, 2), 10.0, dtype=np.float32)
+            self.flags = np.array([[0, 4], [4, 0]], dtype=np.uint32)
+
+        def get_data(self, which, cache):
+            return self.data, np.ones((2, 2)), self.flags
+
+        @contextmanager
+        def _with_dm(self):
+            yield self.dm
+
+    @contextmanager
+    def fake_open(path):
+        yield SimpleNamespace(data=np.full((2, 2), 0.5))
+
+    monkeypatch.setattr("campari.data_construction.crds.getreferences", lambda *a, **k: {"area": "area.asdf"})
+    monkeypatch.setattr("campari.data_construction.rdm.open", fake_open)
+
+    image = FakeImage()
+    add_dumo(image)
+    # data already has the pixel area map in it, so only dumo is multiplied by it (0.5) here
+    np.testing.assert_allclose(image.data, [[10.5, 11.0], [10.0, 12.0]])
+    # Non-finite dumo is flagged DO_NOT_USE, JUMP_DET flags are kept
+    np.testing.assert_array_equal(image.flags, [[0, 4], [5, 0]])
+
+    image.dm = FakeDM()
+    with pytest.raises(ValueError, match="no dumo"):
+        add_dumo(image)
+    with pytest.raises(TypeError, match="roman datamodel"):
+        add_dumo(SimpleNamespace())
+
+
+def test_background_level_mask():
+    rng = np.random.default_rng(1)
+    im = rng.normal(5.0, 0.1, (39, 39))
+    mask = np.zeros(im.shape, dtype=bool)
+    mask[:, ::4] = True
+    im[mask] += 0.2  # too faint to be sigma clipped
+    assert calculate_background_level(im) > 5.03
+    np.testing.assert_allclose(calculate_background_level(im, mask=mask), 5.0, atol=0.02)
 
 
 def test_parse_allowed_pixel_flags():

@@ -11,6 +11,7 @@ import multiprocessing
 import numpy as np
 from photutils.background import LocalBackground, MedianBackground
 from astropy.nddata import NoOverlapError
+import roman_datamodels.datamodels as rdm
 
 
 # SN-PIT
@@ -29,11 +30,15 @@ warnings.filterwarnings("ignore", category=ErfaWarning)
 
 # Global variables
 huge_value = 1e32
+# Roman DQ bits, see https://github.com/spacetelescope/roman_datamodels/blob/main/src/roman_datamodels/dqflags.py
+DO_NOT_USE = 1
+JUMP_DET = 4
 
 _construct_images_shared_list = None
 
 
-def _construct_one_image_worker(indx, ra, dec, band, size, truth, subtract_background_method, common_zpt):
+def _construct_one_image_worker(indx, ra, dec, band, size, truth, subtract_background_method, common_zpt,
+                                dumo=False):
     """Wrapper that pulls the image from a module-level global to avoid pickling it.
     As it turns out, something about ASDF images means their data tree can't be pickled.
     To avoid this, this worker function pulls the image from a global variable that is
@@ -42,8 +47,38 @@ def _construct_one_image_worker(indx, ra, dec, band, size, truth, subtract_backg
     return construct_one_image(
         indx=indx, image=image, ra=ra, dec=dec, size=size, band=band,
         truth=truth, subtract_background_method=subtract_background_method,
-        common_zpt=common_zpt
+        common_zpt=common_zpt, dumo=dumo
     )
+
+
+def add_dumo(image):
+    """Replace the data of a full (not cutout) roman datamodel image, in memory, with data + dumo.
+
+    The L2 "dumo" array is the uniformly weighted minus the optimally weighted ramp slope, so data + dumo is the
+    uniformly weighted slope. snappl multiplies the data by the CRDS pixel area map, so dumo is too. The noise is
+    left alone: it is still that of the optimally weighted slope. Pixels with a non-finite dumo are flagged
+    DO_NOT_USE. JUMP_DET pixels must not be used with data + dumo (that slope has no jump rejection); they are
+    masked in construct_one_image (background) and get_weights (fit).
+
+    Inputs:
+    image: snappl.image.RomanDatamodelImage object, modified in place.
+    """
+    if not hasattr(image, "_with_dm"):
+        raise TypeError(f"dumo needs roman datamodel images, not {type(image).__name__}")
+    data, _, flags = image.get_data(which="all", cache=True)
+    with image._with_dm() as dm:
+        if "dumo" not in dm:
+            raise ValueError(f"{image.full_filepath} has no dumo array")
+        dumo = np.array(dm.dumo, dtype=data.dtype)
+        area_name = crds.getreferences(dm.get_crds_parameters(), reftypes=["area"], observatory="roman")["area"]
+    with rdm.open(area_name) as area:
+        dumo *= np.array(area.data)
+    bad = ~np.isfinite(dumo)
+    dumo[bad] = 0
+    flags = flags.copy()
+    flags[bad] |= DO_NOT_USE
+    image.data = data + dumo
+    image.flags = flags
 
 
 def _prefetch_crds_references(image_list, band, reftypes=("area",)):
@@ -82,7 +117,7 @@ def _prefetch_crds_references(image_list, band, reftypes=("area",)):
 
 
 def construct_images(image_list, diaobj, size, band, subtract_background_method=True, nprocs=1,
-                    skip_common_zpting=False):
+                    skip_common_zpting=False, dumo=False):
     """Constructs the array of Roman images in the format required for the
     linear algebra operations.
 
@@ -96,6 +131,7 @@ def construct_images(image_list, diaobj, size, band, subtract_background_method=
         - If it is any other string, it is assumed that this is a column name in the
         fits header that the background level is stored in.
     nprocs: int, the number of processors to use for parallel processing.
+    dumo: bool, if True use data + dumo instead of data; see add_dumo.
 
     Returns:
     cutout_image_list: list of snappl.image.Image objects, cutouts on the
@@ -137,7 +173,7 @@ def construct_images(image_list, diaobj, size, band, subtract_background_method=
                 results.append(
                     pool.apply_async(
                         _construct_one_image_worker,
-                        args=(indx, ra, dec, band, size, truth, subtract_background_method, common_zpt)))
+                        args=(indx, ra, dec, band, size, truth, subtract_background_method, common_zpt, dumo)))
             pool.close()
             pool.join()
     else:
@@ -146,7 +182,7 @@ def construct_images(image_list, diaobj, size, band, subtract_background_method=
             results.append(construct_one_image(indx=indx, image=image, band=band,
                                                ra=ra, dec=dec, size=size, truth=truth,
                                                subtract_background_method=subtract_background_method,
-                                               common_zpt=common_zpt))
+                                               common_zpt=common_zpt, dumo=dumo))
     for r in results:
         if nprocs > 1:
             res = r.get()
@@ -201,7 +237,8 @@ def _adjust_zeropoint(image, common_zpt):
 
 
 def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, size=None, truth=None,
-                        subtract_background_method=None, min_background_cutout_size=39, common_zpt=None):
+                        subtract_background_method=None, min_background_cutout_size=39, common_zpt=None,
+                        dumo=False):
     """Constructs a single Roman image in the format required for the
     linear algebra operations. This is the function that is called in parallel
     by campari.data_construction.construct_images
@@ -221,6 +258,8 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
     min_background_cutout_size: int, the minimum size of the cutout to be used for background calculation.
         If the cutout is smaller than this size, a larger cutout will be used for background calculation, and
         then deleted.
+    dumo: bool, if True use data + dumo instead of data (see add_dumo), and leave JUMP_DET pixels out of the
+        background calculation.
 
     Returns:
     cutout_image: snappl.image.Image object, cutout on the object location.
@@ -235,6 +274,9 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
         del image
         print_mem(f"after freeing full image {indx} ------------------")
         return None, None
+
+    if dumo:
+        add_dumo(image)
 
     try:
         image_cutout = image.get_ra_dec_cutout(ra, dec, size, mode="partial", fill_value=np.nan)
@@ -279,12 +321,15 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
             )
             bg_cutout = image.get_ra_dec_cutout(ra, dec, min_background_cutout_size, mode="partial", fill_value=np.nan)
             background_calculation_data = bg_cutout.data
+            background_calculation_flags = bg_cutout.flags
             SNLogger.debug(f"Background calculation cutout shape: {background_calculation_data.shape}")
             del bg_cutout
         else:
             background_calculation_data = image_cutout.data
+            background_calculation_flags = image_cutout.flags
 
-        bg = calculate_background_level(background_calculation_data)
+        bg_mask = (background_calculation_flags & (JUMP_DET | DO_NOT_USE)) != 0 if dumo else None
+        bg = calculate_background_level(background_calculation_data, mask=bg_mask)
 
         if not is_number(bg):
             raise ValueError(f"Background calculation returned a non-numeric value: {bg}")
@@ -294,7 +339,8 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
 
     elif subtract_background_method == "photutils_local":
         lb = LocalBackground(10, 20, MedianBackground())
-        bg = lb(image_cutout.data, size // 2, size // 2)
+        bg_mask = (image_cutout.flags & (JUMP_DET | DO_NOT_USE)) != 0 if dumo else None
+        bg = lb(image_cutout.data, size // 2, size // 2, mask=bg_mask)
     else:
         SNLogger.debug(f"Trying to get background from header: {subtract_background_method}")
         bg = image_cutout.get_fits_header()[subtract_background_method] if \
