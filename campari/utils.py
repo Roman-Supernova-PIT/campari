@@ -151,13 +151,12 @@ def gaussian(x, A, mu, sigma):
     return A * np.exp(-((x - mu) ** 2) / (2 * sigma**2))
 
 
-def calculate_background_level(im, mask=None):
+def calculate_background_level(im):
     """A function for naively estimating the background level from a given
     image.
 
     Inputs:
     im, numpy array of floats, the image to be used.
-    mask, numpy array of bools or None, True for pixels to ignore.
 
     Returns:
     bg, float, the estimated background level.
@@ -165,13 +164,13 @@ def calculate_background_level(im, mask=None):
     """
     SNLogger.debug(f"--BG CALC-- with cutout of size {im.shape}")
     sigma_clip = SigmaClip(sigma=3.0, maxiters=40)
-    threshold = detect_threshold(im, nsigma=2.0, sigma_clip=sigma_clip, mask=mask)
-    segment_img = detect_sources(im, threshold, npixels=10, mask=mask)
+    threshold = detect_threshold(im, nsigma=2.0, sigma_clip=sigma_clip)
+    segment_img = detect_sources(im, threshold, npixels=10)
     if segment_img is not None:
         footprint = circular_footprint(radius=10)
-        source_mask = segment_img.make_source_mask(footprint=footprint)
-        mask = source_mask if mask is None else (mask | source_mask)
+        mask = segment_img.make_source_mask(footprint=footprint)
     else:
+        mask = None
         SNLogger.warning("Photutils did not find any sources in the image. Are you sure this is the right image?")
     mean, median, std = sigma_clipped_stats(im, sigma=3.0, mask=mask)
     return mean

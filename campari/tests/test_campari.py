@@ -740,16 +740,6 @@ def test_add_dumo(monkeypatch):
         add_dumo(SimpleNamespace())
 
 
-def test_background_level_mask():
-    rng = np.random.default_rng(1)
-    im = rng.normal(5.0, 0.1, (39, 39))
-    mask = np.zeros(im.shape, dtype=bool)
-    mask[:, ::4] = True
-    im[mask] += 0.2  # too faint to be sigma clipped
-    assert calculate_background_level(im) > 5.03
-    np.testing.assert_allclose(calculate_background_level(im, mask=mask), 5.0, atol=0.02)
-
-
 def test_parse_allowed_pixel_flags():
     assert parse_allowed_pixel_flags("0") == [0]
     assert parse_allowed_pixel_flags("0, 5,40") == [0, 5, 40]

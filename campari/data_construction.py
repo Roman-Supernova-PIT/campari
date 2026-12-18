@@ -32,7 +32,6 @@ warnings.filterwarnings("ignore", category=ErfaWarning)
 huge_value = 1e32
 # Roman DQ bits, see https://github.com/spacetelescope/roman_datamodels/blob/main/src/roman_datamodels/dqflags.py
 DO_NOT_USE = 1
-JUMP_DET = 4
 
 _construct_images_shared_list = None
 
@@ -58,7 +57,7 @@ def add_dumo(image):
     uniformly weighted slope. snappl multiplies the data by the CRDS pixel area map, so dumo is too. The noise is
     left alone: it is still that of the optimally weighted slope. Pixels with a non-finite dumo are flagged
     DO_NOT_USE. JUMP_DET pixels must not be used with data + dumo (that slope has no jump rejection); they are
-    masked in construct_one_image (background) and get_weights (fit).
+    masked in get_weights (fit).
 
     Inputs:
     image: snappl.image.RomanDatamodelImage object, modified in place.
@@ -258,8 +257,7 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
     min_background_cutout_size: int, the minimum size of the cutout to be used for background calculation.
         If the cutout is smaller than this size, a larger cutout will be used for background calculation, and
         then deleted.
-    dumo: bool, if True use data + dumo instead of data (see add_dumo), and leave JUMP_DET pixels out of the
-        background calculation.
+    dumo: bool, if True use data + dumo instead of data (see add_dumo).
 
     Returns:
     cutout_image: snappl.image.Image object, cutout on the object location.
@@ -321,15 +319,12 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
             )
             bg_cutout = image.get_ra_dec_cutout(ra, dec, min_background_cutout_size, mode="partial", fill_value=np.nan)
             background_calculation_data = bg_cutout.data
-            background_calculation_flags = bg_cutout.flags
             SNLogger.debug(f"Background calculation cutout shape: {background_calculation_data.shape}")
             del bg_cutout
         else:
             background_calculation_data = image_cutout.data
-            background_calculation_flags = image_cutout.flags
 
-        bg_mask = (background_calculation_flags & (JUMP_DET | DO_NOT_USE)) != 0 if dumo else None
-        bg = calculate_background_level(background_calculation_data, mask=bg_mask)
+        bg = calculate_background_level(background_calculation_data)
 
         if not is_number(bg):
             raise ValueError(f"Background calculation returned a non-numeric value: {bg}")
@@ -339,8 +334,7 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
 
     elif subtract_background_method == "photutils_local":
         lb = LocalBackground(10, 20, MedianBackground())
-        bg_mask = (image_cutout.flags & (JUMP_DET | DO_NOT_USE)) != 0 if dumo else None
-        bg = lb(image_cutout.data, size // 2, size // 2, mask=bg_mask)
+        bg = lb(image_cutout.data, size // 2, size // 2)
     else:
         SNLogger.debug(f"Trying to get background from header: {subtract_background_method}")
         bg = image_cutout.get_fits_header()[subtract_background_method] if \
