@@ -28,6 +28,9 @@ warnings.filterwarnings("ignore", category=ErfaWarning)
 
 # Global variables
 huge_value = 1e32
+# Roman DQ bits, see https://github.com/spacetelescope/roman_datamodels/blob/main/src/roman_datamodels/dqflags.py
+DO_NOT_USE = 1
+JUMP_DET = 4
 
 _construct_images_shared_list = None
 
@@ -174,7 +177,8 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
     size: int, the size of the cutout to be made (size x size)
     subtract_background_method: str, the method used to calculate the background to be removed.
         - If "fit", the background level is fit as a free parameter in the forward modelling.
-        - If "calculate", the background level is calculated using photutils.
+        - If "calculate", the background level is calculated using photutils. Pixels flagged JUMP_DET or
+        DO_NOT_USE are left out.
         - If it is any other string, it is assumed that this is a keyword name in the FITS header that the background
         level is stored in. If the keyword is not found, an error is raised.
     truth: str, either "truth" or "simple_model", whether to use truth images
@@ -240,12 +244,15 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
             )
             bg_cutout = image.get_ra_dec_cutout(ra, dec, min_background_cutout_size, mode="partial", fill_value=np.nan)
             background_calculation_data = bg_cutout.data
+            background_calculation_flags = bg_cutout.flags
             SNLogger.debug(f"Background calculation cutout shape: {background_calculation_data.shape}")
             del bg_cutout
         else:
             background_calculation_data = image_cutout.data
+            background_calculation_flags = image_cutout.flags
 
-        bg = calculate_background_level(background_calculation_data)
+        bg_mask = (background_calculation_flags & (JUMP_DET | DO_NOT_USE)) != 0
+        bg = calculate_background_level(background_calculation_data, mask=bg_mask)
 
         if not is_number(bg):
             raise ValueError(f"Background calculation returned a non-numeric value: {bg}")
@@ -255,7 +262,8 @@ def construct_one_image(indx=None, image=None, band=None, ra=None, dec=None, siz
 
     elif subtract_background_method == "photutils_local":
         lb = LocalBackground(10, 20, MedianBackground())
-        bg = lb(image_cutout.data, size // 2, size // 2)
+        bg_mask = (image_cutout.flags & (JUMP_DET | DO_NOT_USE)) != 0
+        bg = lb(image_cutout.data, size // 2, size // 2, mask=bg_mask)
     else:
         SNLogger.debug(f"Trying to get background from header: {subtract_background_method}")
         bg = image_cutout.get_fits_header()[subtract_background_method] if \
