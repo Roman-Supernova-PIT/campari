@@ -151,12 +151,13 @@ def gaussian(x, A, mu, sigma):
     return A * np.exp(-((x - mu) ** 2) / (2 * sigma**2))
 
 
-def calculate_background_level(im):
+def calculate_background_level(im, mask=None):
     """A function for naively estimating the background level from a given
     image.
 
     Inputs:
     im, numpy array of floats, the image to be used.
+    mask, numpy array of bools or None, True for pixels to ignore.
 
     Returns:
     bg, float, the estimated background level.
@@ -164,13 +165,13 @@ def calculate_background_level(im):
     """
     SNLogger.debug(f"--BG CALC-- with cutout of size {im.shape}")
     sigma_clip = SigmaClip(sigma=3.0, maxiters=40)
-    threshold = detect_threshold(im, nsigma=2.0, sigma_clip=sigma_clip)
-    segment_img = detect_sources(im, threshold, npixels=10)
+    threshold = detect_threshold(im, nsigma=2.0, sigma_clip=sigma_clip, mask=mask)
+    segment_img = detect_sources(im, threshold, npixels=10, mask=mask)
     if segment_img is not None:
         footprint = circular_footprint(radius=10)
-        mask = segment_img.make_source_mask(footprint=footprint)
+        source_mask = segment_img.make_source_mask(footprint=footprint)
+        mask = source_mask if mask is None else (mask | source_mask)
     else:
-        mask = None
         SNLogger.warning("Photutils did not find any sources in the image. Are you sure this is the right image?")
     mean, median, std = sigma_clipped_stats(im, sigma=3.0, mask=mask)
     return mean
@@ -319,6 +320,7 @@ lettered_band_dicts = {
         "F087": "Z087",
         "F106": "Y106",
         "F129": "J129",
+        "F146": "W146",
         "F158": "H158",
         "F184": "F184",
         "F213": "K213",
@@ -328,6 +330,7 @@ lettered_band_dicts = {
         "J129": "J129",
         "H158": "H158",
         "K213": "K213",
+        "W146": "W146",
     }
 
 
@@ -367,6 +370,7 @@ def calc_mag_and_err(flux, sigma_flux, band, zp=None):
         "R062": 161.025,
         "Y106": 302.275,
         "Z087": 101.7,
+        "W146": 1.0,  # Dummy placeholder: W146 exptime unknown. Mag from this function is not used downstream.
     }
     flux = np.atleast_1d(flux)
     sigma_flux = np.atleast_1d(sigma_flux)
