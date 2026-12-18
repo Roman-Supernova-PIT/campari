@@ -1,0 +1,1 @@
+Removed redundant info from East1 config
