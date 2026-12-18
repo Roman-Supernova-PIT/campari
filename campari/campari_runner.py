@@ -110,7 +110,12 @@ class campari_runner:
 
         self.SED_file = kwargs["SED_file"]
         self.allowed_pixel_flags = parse_allowed_pixel_flags(kwargs["allowed_pixel_flags"])
-        SNLogger.debug(f"Allowed pixel flag bits: {self.allowed_pixel_flags}")
+        self.dumo = kwargs.get("dumo", False)
+        if self.dumo and 2 in self.allowed_pixel_flags:
+            # data + dumo has no jump rejection, so JUMP_DET (2**2) pixels are never usable
+            SNLogger.warning("--dumo masks JUMP_DET pixels: ignoring 2 in --allowed-pixel-flags.")
+            self.allowed_pixel_flags = [f for f in self.allowed_pixel_flags if f != 2]
+        SNLogger.debug(f"Allowed pixel flag bits: {self.allowed_pixel_flags}; data + dumo: {self.dumo}")
 
         self.skip_common_zpting = kwargs["skip_common_zpting"]
 
@@ -411,7 +416,8 @@ class campari_runner:
                            prebuilt_sn_matrix=prebuilt_sn_matrix, nprocs=self.nprocs, gaussian_var=self.gaussian_var,
                            cutoff=self.cutoff, error_floor=self.error_floor,
                            skip_common_zpting=self.skip_common_zpting,
-                           allowed_pixel_flags=self.allowed_pixel_flags)
+                           allowed_pixel_flags=self.allowed_pixel_flags, dumo=self.dumo,
+                           require_no_transient_images=self.max_no_transient_images != 0)
 
         return lightcurve_model
 

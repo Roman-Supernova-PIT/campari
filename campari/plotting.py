@@ -1,3 +1,6 @@
+import json
+import os
+
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -457,7 +460,11 @@ def plot_postrun_summary(lc_model, diaobj, output_path):
     """Make a summary figure after a campari run.
 
     Top: light curve (flux vs. MJD with error bars).
-    Below: one row per epoch with [real image | model image | residuals].
+    Below: one row per epoch with [real image | model image | residuals], plus a fourth column with that image's
+    PSF stamp (log scale) if the galaxy or transient PSF class is photutilsImagePSF, titled with the number of
+    stars it was built from when the stamp's .npy has a .json beside it with n_stars.
+    The real image has the galaxy-model grid points (lc_model.ra_grid / dec_grid, as hollow white circles) and
+    the SN (red +) drawn on it, through each cutout's WCS.
     In the residual panels, pixels whose residual is exactly zero (or not
     finite) are masked, so they show up blank.
 
@@ -492,6 +499,34 @@ def plot_postrun_summary(lc_model, diaobj, output_path):
 
     is_detection = (mjds >= diaobj.mjd_start) & (mjds <= diaobj.mjd_end)
 
+    # Galaxy-model grid (RA/Dec of the model points), drawn on the real images
+    grid_ra, grid_dec = (np.atleast_1d(np.asarray(g if g is not None else [], dtype=float))
+                         for g in (getattr(lc_model, "ra_grid", None), getattr(lc_model, "dec_grid", None)))
+
+    # With photutilsImagePSF, each image's PSF stamp is read from a file: show it in a fourth column
+    psf_cfg = Config.get()
+    show_psf = "photutilsImagePSF" in (psf_cfg.value("photometry.campari.psf.galaxy_class", default=None),
+                                       psf_cfg.value("photometry.campari.psf.transient_class", default=None))
+    psf_stamps = [None] * n_epochs
+    psf_nstars = [None] * n_epochs
+    if show_psf:
+        from campari.model_building import image_psf_file
+        for k, im in enumerate(cutouts):
+            path = getattr(im, "full_filepath", None)
+            if path is None:
+                continue
+            psf_file = image_psf_file(path)
+            try:
+                psf_stamps[k] = np.load(psf_file)
+            except (OSError, ValueError) as e:
+                SNLogger.warning(f"Post-run plot: could not read the PSF stamp for {path}: {e}")
+            try:
+                with open(os.path.splitext(psf_file)[0] + ".json") as f:
+                    psf_nstars[k] = json.load(f).get("n_stars")
+            except (OSError, ValueError):
+                pass  # not recorded for this stamp
+    ncols = 4 if show_psf else 3
+
     # The fit orders images as [non-detections..., detections...], each sorted by
     # MJD. For display we want strict time order.
     order = np.argsort(mjds)
@@ -500,8 +535,8 @@ def plot_postrun_summary(lc_model, diaobj, output_path):
     lc_height = 4.0
     row_height = 2.6
     fig_height = lc_height + row_height * n_epochs
-    fig = Figure(figsize=(12, fig_height))
-    gs = fig.add_gridspec(n_epochs + 1, 3, height_ratios=[lc_height / row_height] + [1] * n_epochs,
+    fig = Figure(figsize=(4 * ncols, fig_height))
+    gs = fig.add_gridspec(n_epochs + 1, ncols, height_ratios=[lc_height / row_height] + [1] * n_epochs,
                           hspace=0.35, wspace=0.35)
 
     # Top panel: light curve
@@ -537,6 +572,25 @@ def plot_postrun_summary(lc_model, diaobj, output_path):
         # The real image is shown in full, for reference.
         im0 = ax_data.imshow(data[i], origin="lower", vmin=vmin, vmax=vmax)
 
+        # Overlay the galaxy-model grid points (hollow, thin, semi-transparent, so the pixels stay visible)
+        # and the SN position, projected through this cutout's WCS.
+        try:
+            wcs = cutouts[i].get_wcs()
+            if grid_ra.size:
+                gx, gy = wcs.world_to_pixel(grid_ra, grid_dec)
+                ax_data.scatter(gx, gy, s=14, facecolors="none", edgecolors="white", linewidths=0.6, alpha=0.7,
+                                label=f"model grid ({grid_ra.size} pts)" if row == 0 else None)
+            sn_x, sn_y = wcs.world_to_pixel(diaobj.ra, diaobj.dec)
+            ax_data.scatter(sn_x, sn_y, marker="+", color="red", s=60, linewidths=1.2,
+                            label="SN" if row == 0 else None)
+            ax_data.set_xlim(-0.5, size - 0.5)
+            ax_data.set_ylim(-0.5, size - 0.5)
+            if row == 0:
+                ax_data.legend(loc="upper center", bbox_to_anchor=(0.5, -0.02), fontsize=7, ncol=2,
+                               frameon=False)
+        except Exception as e:
+            SNLogger.warning(f"Post-run plot: could not overlay the model grid on epoch {i} (mjd={mjds[i]:.5f}): {e}")
+
         # Model and residuals hide every pixel that had zero weight in the fit
         # (and any non-finite values).
         hide = zero_weight[i] | ~np.isfinite(model[i]) | ~np.isfinite(resid[i])
@@ -554,6 +608,21 @@ def plot_postrun_summary(lc_model, diaobj, output_path):
             fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
             ax.set_xticks([])
             ax.set_yticks([])
+
+        if show_psf:
+            ax_psf = fig.add_subplot(gs[row + 1, 3])
+            ps = psf_stamps[i]
+            if ps is not None:
+                peak = np.nanmax(ps)
+                im3 = ax_psf.imshow(np.clip(ps, peak * 1e-4, None), origin="lower", cmap=model_cmap,
+                                    norm=matplotlib.colors.LogNorm(vmin=peak * 1e-4, vmax=peak))
+                fig.colorbar(im3, ax=ax_psf, fraction=0.046, pad=0.04)
+            else:
+                ax_psf.text(0.5, 0.5, "no PSF stamp", ha="center", va="center", transform=ax_psf.transAxes)
+            ax_psf.set_xticks([])
+            ax_psf.set_yticks([])
+            nstars = f"{psf_nstars[i]} stars" if psf_nstars[i] is not None else "stars: not recorded"
+            ax_psf.set_title(f"PSF stamp (log)\n{nstars}" if row == 0 else nstars, fontsize=9)
 
         label_color = "red" if is_detection[i] else "black"
         ax_data.set_ylabel(f"MJD {mjds[i]:.3f}", color=label_color, fontsize=9)

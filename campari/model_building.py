@@ -1,4 +1,5 @@
 # Standard Library
+import os
 from types import SimpleNamespace
 import warnings
 
@@ -28,27 +29,81 @@ warnings.simplefilter("ignore", category=AstropyWarning)
 warnings.filterwarnings("ignore", category=ErfaWarning)
 
 
-def _parse_psf_kwargs(kwarg_list):
+def _image_psf_path(image_path, suffix):
+    for ext in ("_cal.asdf", ".asdf"):
+        if image_path.endswith(ext):
+            return image_path[: -len(ext)] + suffix
+    return image_path + suffix
+
+
+_IMAGE_PSF_CACHE = {}
+
+
+def image_psf_file(image_path):
+    """Path of the image-sampled PSF stamp (.npy) for an image, as photutilsImagePSF reads it: the image path with
+    "_cal.asdf" replaced by photometry.campari.psf.image_psf_suffix (default "_psf.npy"), in the directory
+    photometry.campari.psf.image_psf_dir if that is set, else next to the image."""
+    cfg = Config.get()
+    suffix = cfg.value("photometry.campari.psf.image_psf_suffix", default=None)
+    psf_path = _image_psf_path(str(image_path), suffix or "_psf.npy")
+    psf_dir = cfg.value("photometry.campari.psf.image_psf_dir", default=None)
+    if psf_dir not in (None, "", "None", "null"):  # strings: the value may come from the command line
+        psf_path = os.path.join(os.path.expanduser(str(psf_dir)), os.path.basename(psf_path))
+    return psf_path
+
+
+def _load_image_psf(psf_path):
+    if psf_path not in _IMAGE_PSF_CACHE:
+        try:
+            stamp = np.load(psf_path)
+        except FileNotFoundError:
+            raise FileNotFoundError(f"photutilsImagePSF: no PSF stamp file for this image; expected {psf_path}")
+        if stamp.ndim != 2 or stamp.shape[0] != stamp.shape[1] or stamp.shape[0] % 2 != 1:
+            raise ValueError(f"PSF stamp in {psf_path} must be square with an odd side, got {stamp.shape}")
+        SNLogger.debug(f"Loaded PSF stamp {psf_path}, shape {stamp.shape}, sum {stamp.sum():.4f}")
+        _IMAGE_PSF_CACHE[psf_path] = stamp.astype(np.float64)
+    return _IMAGE_PSF_CACHE[psf_path]
+
+
+def _parse_psf_kwargs(kwarg_list, psfclass=None, image=None, stamp_size=None):
     """Turn a list of "key=value" strings (from photometry.campari.psf.*_kwargs) into a dict.
 
     Values are converted to int if possible, then float, otherwise left as strings.
+
+    If psfclass is "photutilsImagePSF" and no "data" kwarg was given, an image-sampled PSF stamp is read from a
+    .npy file next to the image, at the image's path with "_cal.asdf" replaced by
+    photometry.campari.psf.image_psf_suffix (default "_psf.npy"). If photometry.campari.psf.image_psf_dir is set,
+    the file of that name is read from that directory instead (for images in a read-only directory; snappl resolves
+    symlinks, so a stamp next to a symlinked image is never found). The stamp is used as is (no renormalisation),
+    zero-padded by stamp_size on every side so that PSFs shifted across the cutout are not cut off, and get_stamp
+    returns stamp_size x stamp_size stamps. Explicit "x" / "y" kwargs override the default of 0.
     """
-    if kwarg_list is None:
-        return {}
-    if isinstance(kwarg_list, dict):
-        return dict(kwarg_list)
     kwargs = {}
-    for arg in kwarg_list:
-        if "=" not in arg:
-            raise ValueError(f"Failed to parse PSF kwarg '{arg}'; expected key=value")
-        key, val = (part.strip() for part in arg.split("=", 1))
-        try:
-            kwargs[key] = int(val)
-        except ValueError:
+    if isinstance(kwarg_list, dict):
+        kwargs = dict(kwarg_list)
+    elif kwarg_list is not None:
+        for arg in kwarg_list:
+            if "=" not in arg:
+                raise ValueError(f"Failed to parse PSF kwarg '{arg}'; expected key=value")
+            key, val = (part.strip() for part in arg.split("=", 1))
             try:
-                kwargs[key] = float(val)
+                kwargs[key] = int(val)
             except ValueError:
-                kwargs[key] = val
+                try:
+                    kwargs[key] = float(val)
+                except ValueError:
+                    kwargs[key] = val
+
+    if psfclass == "photutilsImagePSF" and "data" not in kwargs:
+        path = getattr(image, "full_filepath", None)
+        if path is None:
+            raise ValueError("photutilsImagePSF needs the image's file path to find its PSF stamp file")
+        stamp = _load_image_psf(image_psf_file(path))
+        pad = int(stamp_size) if stamp_size is not None else stamp.shape[0]
+        kwargs["data"] = np.pad(stamp, pad)
+        kwargs.setdefault("x", 0)
+        kwargs.setdefault("y", 0)
+
     return kwargs
 
 
@@ -292,7 +347,6 @@ def construct_static_scene(ra=None, dec=None, sca_wcs=None, x_loc=None, y_loc=No
 
     cfg = Config.get()
     psfclass = cfg.value("photometry.campari.psf.galaxy_class")
-    galaxy_psf_kwargs = _parse_psf_kwargs(cfg.value("photometry.campari.psf.galaxy_kwargs", default=[]))
 
     num_grid_points = np.size(x_sca)
 
@@ -313,6 +367,8 @@ def construct_static_scene(ra=None, dec=None, sca_wcs=None, x_loc=None, y_loc=No
     observation_id = image.observation_id if image is not None else None
     sca = image.sca if image is not None else None
 
+    galaxy_psf_kwargs = _parse_psf_kwargs(cfg.value("photometry.campari.psf.galaxy_kwargs", default=[]),
+                                          psfclass=psfclass, image=image, stamp_size=stampsize)
     psf_object = PSF.get_psf_object(psfclass, observation_id=observation_id, sca=sca,
                                     stamp_size=stampsize, seed=None, image=image, **galaxy_psf_kwargs)
     # See run_one_object documentation to explain this pixel coordinate conversion.
@@ -380,9 +436,10 @@ def construct_transient_scene(
 
     cfg = Config.get()
     snpsfclass = cfg.value("photometry.campari.psf.transient_class")
-    transient_psf_kwargs = _parse_psf_kwargs(cfg.value("photometry.campari.psf.transient_kwargs", default=[]))
+    transient_psf_kwargs = _parse_psf_kwargs(cfg.value("photometry.campari.psf.transient_kwargs", default=[]),
+                                             psfclass=snpsfclass, image=image, stamp_size=stampsize)
 
-    SNLogger.debug(f"Using psf class {snpsfclass} with extra kwargs {transient_psf_kwargs}")
+    SNLogger.debug(f"Using psf class {snpsfclass} with extra kwargs {list(transient_psf_kwargs)}")
 
     if snpsfclass == "STPSF":
         sed = None
@@ -616,7 +673,8 @@ def build_model_for_one_image(image=None, ra=None, dec=None, grid_type=None, ra_
     # WCS (its CRPIX is shifted by the cutout origin). This stand-in carries only what the PSF code reads, with
     # no pixel data.
     psf_image = SimpleNamespace(get_wcs=lambda wcsclass=None: whole_sca_wcs,
-                                band=image.band, observation_id=observation_id, sca=sca)
+                                band=image.band, observation_id=observation_id, sca=sca,
+                                full_filepath=getattr(image, "full_filepath", None))
 
     # Build the model for the background using the correct psf and the
     # grid we made in the previous section.

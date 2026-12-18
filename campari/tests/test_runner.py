@@ -12,6 +12,7 @@ import pytest
 # SNPIT
 from campari.campari_runner import campari_runner
 from campari.tests.test_campari import compare_lightcurves
+from campari.run_one_object import run_one_object
 from campari.utils import campari_lightcurve_model
 from snappl.diaobject import DiaObject
 from snappl.image import FITSImageStdHeaders
@@ -434,3 +435,31 @@ def test_build_and_save_lc(cfg, overwrite_meta):
     if overwrite_meta:
         SNLogger.debug("Overwrote metadata in test_build_and_save_lc so I am rerunning this test.")
         test_build_and_save_lc(cfg, overwrite_meta=False)
+
+
+@pytest.mark.parametrize("grid_type, object_type, require, mjd_start, should_raise", [
+    ("regular", "SN", True, 5.0, True),
+    ("regular", "SN", True, 15.0, False),  # the first image is before the transient
+    ("regular", "SN", False, 5.0, False),  # --max_no_transient_images 0
+    ("none", "SN", True, 5.0, False),  # no galaxy model to be degenerate with
+    ("regular", "star", True, 5.0, False),
+])
+def test_no_non_detection_images(monkeypatch, grid_type, object_type, require, mjd_start, should_raise):
+    class PastTheCheck(Exception):
+        pass
+
+    def stop(*args, **kwargs):
+        raise PastTheCheck
+
+    images = [SimpleNamespace(mjd=mjd, noise=None, get_wcs=lambda: None) for mjd in (10.0, 20.0, 1.0)]
+    # The last image is outside the window, but does not contain the object, so it does not count.
+    cutouts = images[:2] + [None]
+    monkeypatch.setattr("campari.run_one_object.construct_images",
+                        lambda *args, **kwargs: (cutouts, images, [0.0, 0.0, None], None, None))
+    monkeypatch.setattr("campari.run_one_object.Config.get", stop)  # the first thing called after the check
+    diaobj = SimpleNamespace(name="test", mjd_start=mjd_start, mjd_end=30.0)
+    expected = pytest.raises(ValueError, match="No non-detection images") if should_raise \
+        else pytest.raises(PastTheCheck)
+    with expected:
+        run_one_object(diaobj=diaobj, object_type=object_type, image_list=images, band="F184", grid_type=grid_type,
+                       nprocs=1, require_no_transient_images=require)

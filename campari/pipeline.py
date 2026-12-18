@@ -148,7 +148,8 @@ def main():
     #  (HOW?) what images to use.
     parser.add_argument("-n", "--max_no_transient_images", type=int, required=False,
                         help="Number of images to use that are treated as having no transient."
-                        " Note that this is ignored if img_list is passed.",
+                        " Note that this is ignored if img_list is passed, except that 0 allows a run in which"
+                        " every image is in the transient window.",
                         default=None)
     parser.add_argument("-t", "--max_transient_images", type=int, required=False,
                         help="Number of images to use as having a transient present."
@@ -297,6 +298,10 @@ def main():
                         " pixels, pass 5. NOT 32. The first item in the list should always be 0, which is"
                         " the flag for good pixels. This will fail if you do not pass 0."
                    )
+
+    parser.add_argument("--dumo", action=argparse.BooleanOptionalAction, default=False, help="If True, fit data + "
+                        "dumo (the uniformly weighted ramp slope) instead of data, and mask JUMP_DET pixels even if "
+                        "--allowed-pixel-flags allows them. Only for roman datamodel images. Default False.")
 
     if cfg is not None:
         cfg.augment_argparse(parser)

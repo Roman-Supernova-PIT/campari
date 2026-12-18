@@ -83,7 +83,8 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
                    save_model=False, prebuilt_psf_matrix=None,
                    prebuilt_sn_matrix=None, gaussian_var=None,
                    cutoff=None, error_floor=None, subsize=None,
-                   nprocs=None, skip_common_zpting=False, allowed_pixel_flags=None):
+                   nprocs=None, skip_common_zpting=False, allowed_pixel_flags=None,
+                   dumo=False, require_no_transient_images=False):
     psf_matrix = []
     sn_matrix = []
 
@@ -102,7 +103,8 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
                                                                      size, band=band,
                                                                      subtract_background_method=subtract_background_method,
                                                                      nprocs=nprocs,
-                                                                     skip_common_zpting=skip_common_zpting)
+                                                                     skip_common_zpting=skip_common_zpting,
+                                                                     dumo=dumo)
     del image_list  # Save memory
 
     len_before = len(cutout_image_list)
@@ -126,6 +128,17 @@ def run_one_object(diaobj=None, object_type=None, image_list=None, size=None, ba
     detect_idx = [detect_idx[j] for j in np.argsort([cutout_image_list[i].mjd for i in detect_idx])]
     nondetect_idx = [nondetect_idx[j] for j in np.argsort([cutout_image_list[i].mjd for i in nondetect_idx])]
     num_detect_images = len(detect_idx)
+
+    # Without a no-transient image, a constant flux can be traded between the transient and the galaxy model, so the
+    # lightcurve has an arbitrary offset. Checked here, not when the images are selected, because construct_images has
+    # only now dropped the images that do not contain the object. With no galaxy model there is nothing to trade with.
+    if require_no_transient_images and len(nondetect_idx) == 0 and grid_type != "none" and object_type != "star":
+        raise ValueError(
+            f"No non-detection images were found for {diaobj.name}: all {num_detect_images} usable images are between"
+            f" transient_start ({diaobj.mjd_start}) and transient_end ({diaobj.mjd_end}), so the transient flux is"
+            " degenerate with the galaxy model. Change the transient window or add images outside it. To run anyway,"
+            " pass '--max_no_transient_images 0'; for stars, pass '--object_type star'."
+        )
 
     order = nondetect_idx + detect_idx
     cutout_image_list = [cutout_image_list[i] for i in order]
